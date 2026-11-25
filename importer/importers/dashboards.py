@@ -10,6 +10,7 @@ from .base import GetOrCreateImporter
 from .fields import GlobalFieldImporter
 from .filters import FilterImporter
 from ..acl import AclUpdater
+from ..counter import CREATED, EXISTING, FAILED, record_object
 from ..constants import DEFAULT_TRACKER_UI_URL
 from ..exceptions import (
     BoardNotInDumpError,
@@ -126,6 +127,7 @@ class DashboardImporter(GetOrCreateImporter):
         except Exception:
             # не зная, создан ли дашборд раньше, создавать его нельзя: получится дубль
             logger.exception(f"Error searching dashboard {input_data.get('name')}, it is skipped")
+            record_object("dashboards", FAILED)
             return None
 
         if dashboard_obj is None and source_id is None and not self._search_available:
@@ -134,10 +136,14 @@ class DashboardImporter(GetOrCreateImporter):
                 f"Dashboard {input_data.get('name')} has no id in the dump and dashboard search is not "
                 "available, it is skipped"
             )
+            record_object("dashboards", FAILED)
             return None
 
         if dashboard_obj is None:
             dashboard_obj = self._try_creating_object(input_data)
+            record_object("dashboards", CREATED if dashboard_obj is not None else FAILED)
+        else:
+            record_object("dashboards", EXISTING)
 
         if dashboard_obj is not None:
             # запись до создания виджетов: если прогон прервётся на виджетах, следующий найдёт
@@ -332,6 +338,9 @@ class DashboardImporter(GetOrCreateImporter):
             widget_obj = existing.get(self._widget_key(widget_data))
             if widget_obj is None:
                 widget_obj = self._create_widget(widget_data, dashboard_obj)
+                record_object("widgets", CREATED if widget_obj is not None else FAILED)
+            else:
+                record_object("widgets", EXISTING)
 
             if widget_obj is not None:
                 states.append(self._prepare_widget_state(widget_data, widget_obj))

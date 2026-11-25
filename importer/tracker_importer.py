@@ -2,13 +2,15 @@ import functools
 import logging
 import os
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, Optional, Tuple
 
 from yandex_tracker_client import TrackerClient
 from yandex_tracker_client.exceptions import Conflict, NotFound
 from yandex_tracker_client.objects import Resource
 
 from .constants import DEFAULT_TRACKER_UI_URL
+from .counter import CREATED, EXISTING, FAILED, record_object
+from .migration import is_migration_project
 from .mapper import EntityMapper
 from .utils import get_optional, get_required_field, load_yaml_file
 from .importers.global_objects import (
@@ -468,12 +470,14 @@ class TrackerImporter:
         issue_file_path = os.path.join(issue_data_path, "issue.yaml")
         if not os.path.isfile(issue_file_path):
             logger.error(f"Directory {issue_data_path} has no issue.yaml, it is skipped")
+            record_object("issues", FAILED)
             return None
         attachments_path = os.path.join(issue_data_path, "attachments")
         try:
             issue_data = load_yaml_file(issue_file_path)
             if not isinstance(issue_data, dict):
                 logger.error(f"File {issue_file_path} is empty or is not a mapping, the issue is skipped")
+                record_object("issues", FAILED)
                 return None
             return issue_importer.get_or_create(issue_data, attachments_path)
         except IssueNotAccessibleError as error:
@@ -481,7 +485,9 @@ class TrackerImporter:
             logger.warning(f"{error}, it is skipped")
             return True
         except Exception:
+            # сбой до создания задачи или при разборе связей найденной задачи
             logger.exception(f"Error importing issue from {issue_data_path}, it is skipped")
+            record_object("issues", FAILED)
             return None
 
     def _import_issue_links_with_threads(self) -> None:
@@ -512,6 +518,13 @@ class TrackerImporter:
 
                 if os.path.exists(file_path):
                     entity_data = load_yaml_file(file_path)
+                    if importer is self._project_importer and is_migration_project(entity_data):
+                        # служебный проект переноса исходной организации: у целевой свой
+                        logger.warning(
+                            f"Project {entity_data.get('summary')} with tags {entity_data.get('tags')} is a migration "
+                            "project of the dump, it is not imported"
+                        )
+                        continue
                     attachment_path = os.path.join(data_path, "attachments")
                     entity_obj = importer.get_or_create(entity_data, attachment_path)
                     entity_progress_callback(bool(entity_obj))
@@ -604,6 +617,16 @@ class TrackerImporter:
                     executor.submit(self._import_entity_link, entity_id, link_data)
 
     def _import_issue_link(self, issue_obj: Resource, link_data: Dict[str, Any]) -> Optional[Resource]:
+        link_obj, outcome = self._import_issue_link_outcome(issue_obj, link_data)
+        # пара задач засчитывается один раз: связь есть в выгрузке обеих задач
+        try:
+            linked_key = self._mapper.get_issue_key(link_data.get("issue")) if isinstance(link_data, dict) else None
+        except Exception:
+            linked_key = None
+        record_object("issue_links", outcome, frozenset((issue_obj.key, linked_key)) if linked_key else None)
+        return link_obj
+
+    def _import_issue_link_outcome(self, issue_obj: Resource, link_data: Dict[str, Any]) -> Tuple[Optional[Resource], str]:
         try:
             prepared_data = {
                 "issue": self._mapper.get_issue_key(link_data["issue"]),
@@ -614,53 +637,50 @@ class TrackerImporter:
                 "updatedBy": self._mapper.get_user(link_data.get("updatedBy"))
             }
         except Exception:
-            logger.exception(
-                f"Error preparing issue link data {issue_obj.key} -> {self._mapper.get_issue_key(link_data.get('issue'))} "
-                f"with current data: {link_data}"
-            )
-            return None
+            logger.exception(f"Error preparing issue link data {issue_obj.key} with current data: {link_data}")
+            return None, FAILED
 
         try:
-            return issue_obj.links.import_object(**prepared_data)
+            return issue_obj.links.import_object(**prepared_data), CREATED
         except Conflict:
             # 409: у пары задач уже есть связь, у задачи уже есть родитель или эпик либо связь ведёт на саму задачу
             try:
                 linked = prepared_data["issue"] in linked_issue_keys(issue_obj)
             except Exception:
                 logger.exception(f"Issue link {issue_obj.key} -> {prepared_data['issue']} is not imported")
-                return None
+                return None, FAILED
             if linked:
                 logger.info(f"Issue link {issue_obj.key} -> {prepared_data['issue']} is not imported: the issues are already linked")
-            else:
-                logger.warning(
-                    f"Issue link {issue_obj.key} -> {prepared_data['issue']} is not imported: "
-                    f"it conflicts with an existing link, parent or epic"
-                )
-            return None
+                return None, EXISTING
+            logger.warning(
+                f"Issue link {issue_obj.key} -> {prepared_data['issue']} is not imported: "
+                f"it conflicts with an existing link, parent or epic"
+            )
+            return None, FAILED
         except NotFound:
             # 404: задачи на другом конце связи нет; links.create отвечает так же
             logger.warning(f"Issue link {issue_obj.key} -> {prepared_data['issue']} is not imported: the issue is not found")
-            return None
+            return None, FAILED
         except Exception:
             logger.warning(f"Error importing issue link: {issue_obj.key} -> {prepared_data.get('issue')}")
         try:
             # links.create заменяет связь пары задач и вызывается, только если связи у пары нет
             if prepared_data["issue"] in linked_issue_keys(issue_obj):
                 logger.info(f"Issue link {issue_obj.key} -> {prepared_data['issue']} is not imported: the issues are already linked")
-                return None
+                return None, EXISTING
             logger.info(f"Attempt to create issue link {prepared_data}")
             return issue_obj.links.create(
                 **{
                     "issue": prepared_data["issue"],
                     "relationship": prepared_data["relationship"],
                 }
-            )
+            ), CREATED
         except Exception:
             logger.exception(
                 f"Error creating issue link: {issue_obj.key} -> {prepared_data.get('issue')} "
                 f"with current data: {prepared_data}"
             )
-        return None
+        return None, FAILED
 
     def _import_entity_link(self, entity_id: str, link_data: Dict[str, Any]) -> Optional[Resource]:
         try:
@@ -671,6 +691,7 @@ class TrackerImporter:
                     f"Error importing entity link: {entity_id} -> {link_data.get('entity')}: "
                     f"entity with id {link_data.get('entity')} does not exists"
                 )
+                record_object("entity_links", FAILED)
                 return None
 
             prepared_data = {
@@ -682,15 +703,19 @@ class TrackerImporter:
                 f"Error preparing entity link data {entity_id} -> {link_data.get('entity')} "
                 f"with current data: {link_data}"
             )
+            record_object("entity_links", FAILED)
             return None
 
         try:
-            return source_entity.links.create(**prepared_data)
+            link_obj = source_entity.links.create(**prepared_data)
+            record_object("entity_links", CREATED)
+            return link_obj
         except Exception:
             logger.exception(
                 f"Error creating entity link: {entity_id} -> {prepared_data.get('entity')} "
                 f"with current data: {prepared_data}"
             )
+        record_object("entity_links", FAILED)
         return None
 
     def _import_triggers(self) -> None:

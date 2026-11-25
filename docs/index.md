@@ -14,6 +14,7 @@
 - [Сохранённые фильтры](./objects/filters.md)
 - [Шаблоны задач и комментариев](./objects/templates.md)
 - [Доски и спринты](./objects/boards.md)
+- [Служебный проект переноса и `migration.yaml`](./objects/migration.md)
 
 ## Пример структуры файлов с данными
 
@@ -52,6 +53,7 @@ data
 │   └──  NEWTESTQUEUE
 │        └── queue.yaml
 ├── global_fields.yaml
+├── migration.yaml
 ├── issue_types.yaml
 ├── resolutions.yaml
 ├── statuses.yaml

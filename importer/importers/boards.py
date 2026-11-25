@@ -8,6 +8,7 @@ from yandex_tracker_client.objects import Resource
 
 from .entities import ProjectImporter
 from .fields import GlobalFieldImporter
+from ..counter import CREATED, EXISTING, FAILED, record_object
 from ..exceptions import BoardNotImportedError
 from ..mapper import EntityMapper
 from ..state import ImportState
@@ -149,6 +150,7 @@ class BoardImporter:
             try:
                 board = self._get_or_create_board(board_data)
             except RejectedError as error:
+                record_object("boards", FAILED)
                 if after_failure and error.by_api:
                     logger.exception(f"Error importing {name}, its issues wait for it: run the import again")
                     continue
@@ -158,6 +160,7 @@ class BoardImporter:
                 continue
             except Exception:
                 logger.exception(f"Error importing {name}, its issues wait for it: run the import again")
+                record_object("boards", FAILED)
                 continue
             self._available_boards.add(str(board_data["id"]))
             for sprint_data in board_data["sprints"]:
@@ -168,8 +171,10 @@ class BoardImporter:
                 except RejectedError:
                     logger.exception(f"Error importing {sprint_name}, its issues are imported without it")
                     self._unavailable_sprints.add(str(sprint_data["id"]))
+                    record_object("sprints", FAILED)
                 except Exception:
                     logger.exception(f"Error importing {sprint_name}, its issues wait for it: run the import again")
+                    record_object("sprints", FAILED)
         self._imported = True
         try:
             self._write_permissions_file()
@@ -187,6 +192,7 @@ class BoardImporter:
                 # выше — новая доска стала бы дубликатом
                 logger.info(f"Board {created_id} created by a previous run is not found, it is created again")
             else:
+                record_object("boards", EXISTING)
                 self._create_missing_notes(board, board_data)
                 return board
 
@@ -199,6 +205,7 @@ class BoardImporter:
         except REJECTED_BY_API as error:
             raise RejectedError(f"Board {source_id} is rejected by the API", by_api=True) from error
         self._boards_state.save(source_id, str(board.id))
+        record_object("boards", CREATED)
         logger.info(f"Board {board_data['name']} is created as {board.id}")
         if board_data.get("sprintsAvailable"):
             self._delete_empty_sprints(board)
@@ -344,6 +351,9 @@ class BoardImporter:
             except (KeyError,) + REJECTED_BY_API as error:
                 raise RejectedError(f"Sprint {source_id} is rejected: {error!r}") from error
             self._sprints_state.save(source_id, str(sprint.id))
+            record_object("sprints", CREATED)
+        else:
+            record_object("sprints", EXISTING)
 
         status = sprint_data.get("status")
         # статус ставится новому спринту и черновику прежнего прогона, у которого он не встал;

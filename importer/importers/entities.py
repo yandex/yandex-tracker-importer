@@ -7,6 +7,7 @@ from yandex_tracker_client import TrackerClient
 from yandex_tracker_client.objects import Resource
 
 from .base import CachedImporter
+from ..counter import CREATED, EXISTING, FAILED, record_object
 from ..constants import ALL_PARTICIPANTS_GROUP_ID, DEFAULT_TRACKER_UI_URL
 from ..exceptions import GoalNotExistsError, ProjectNotExistsError
 from ..groups import GroupResolver
@@ -81,6 +82,7 @@ class EntityImporter(CachedImporter, ABC):
         entity_obj = self._try_getting_object(input_data)
         if entity_obj is not None:
             self._cache_entity(input_data, entity_obj)
+            self._count(EXISTING, input_data)
             return entity_obj
 
         # родители проставляются только при создании, поэтому parentEntity проверяется до создания
@@ -91,9 +93,11 @@ class EntityImporter(CachedImporter, ABC):
                 f"{self.object_name} {input_data.get('id')} is not created: parentEntity {error}: "
                 f"{input_data.get('parentEntity')}"
             )
+            self._count(FAILED, input_data)
             return None
 
         entity_obj = self._try_creating_object(input_data)
+        self._count(CREATED if entity_obj is not None else FAILED, input_data)
         if entity_obj is not None:
             summary = input_data["summary"]
             self._cache_entity(input_data, entity_obj)
@@ -287,10 +291,12 @@ class EntityImporter(CachedImporter, ABC):
                 )
                 entity_obj.attachments.attach(attachment_obj.id)
                 created_attachments[attachment["filename"]] = attachment_obj
+                record_object("entity_attachments", CREATED)
             except Exception:
                 logger.exception(
                     f"Error creating attachment for entity {summary} with data: {attachment}"
                 )
+                record_object("entity_attachments", FAILED)
 
         return created_attachments
 
@@ -302,14 +308,17 @@ class EntityImporter(CachedImporter, ABC):
                 logger.exception(
                     f"Error preparing checklist item data for entity {summary}: {checklist_item}"
                 )
+                record_object("entity_checklist_items", FAILED)
                 continue
 
             try:
                 create_checklist_item(entity_obj.checklist_items, prepared_data)
+                record_object("entity_checklist_items", CREATED)
             except Exception:
                 logger.exception(
                     f"Error creating checklist item for entity {summary} with data: {prepared_data}"
                 )
+                record_object("entity_checklist_items", FAILED)
 
     def _create_comments(self, comments_data: List[Dict[str, Any]], entity_obj: Resource, text_normalizer: TextNormalizer, summary: str) -> None:
         for comment in comments_data:
@@ -322,14 +331,17 @@ class EntityImporter(CachedImporter, ABC):
                 logger.exception(
                     f"Error preparing comment data for entity {summary}: {comment}"
                 )
+                record_object("entity_comments", FAILED)
                 continue
 
             try:
                 entity_obj.comments.create(**prepared_data)
+                record_object("entity_comments", CREATED)
             except Exception:
                 logger.exception(
                     f"Error creating comment for entity {summary} with data: {prepared_data}"
                 )
+                record_object("entity_comments", FAILED)
 
     def _update_description(self, old_description: str, entity_obj: Resource, text_normalizer: TextNormalizer, summary: str) -> None:
         new_description = text_normalizer.normalize_text(old_description)

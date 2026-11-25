@@ -7,6 +7,7 @@ import yandex_tracker_client as tracker_client
 
 from .config import load_config
 from .mapper import EntityMapper
+from .migration import MigrationReport
 from .tracker_importer import TrackerImporter
 
 
@@ -87,15 +88,26 @@ def main() -> None:
     entity_mapper = EntityMapper(project_path)
     data_path = os.path.join(project_path, args.data_dir or "data")
 
-    importer = TrackerImporter(
-        client=dest_client,
-        mapper=entity_mapper,
-        data_path=data_path,
-        state_path=project_path,
-        max_workers=args.max_workers,
-        ui_url=cfg.dest_tracker_ui
-    )
-    progress_tracker = importer.do_import()
+    # отчёт — до импортёров: ошибки при их создании тоже попадают в итог запуска
+    report = MigrationReport(dest_client, data_path, project_path, settings={"max_workers": args.max_workers})
+    try:
+        report.start()
+        importer = TrackerImporter(
+            client=dest_client,
+            mapper=entity_mapper,
+            data_path=data_path,
+            state_path=project_path,
+            max_workers=args.max_workers,
+            ui_url=cfg.dest_tracker_ui
+        )
+        progress_tracker = importer.do_import()
+    except KeyboardInterrupt:
+        report.finish("interrupted")
+        raise
+    except BaseException:
+        report.finish("failed")
+        raise
+    report.finish("done")
 
     progress_tracker.close_all()
     progress_tracker.statistics.print_statistics()

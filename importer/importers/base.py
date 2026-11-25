@@ -9,6 +9,7 @@ from yandex_tracker_client import TrackerClient
 from yandex_tracker_client.objects import Resource
 from yandex_tracker_client.exceptions import NotFound
 
+from ..counter import CREATED, EXISTING, FAILED, OBJECT_KINDS, record_object
 from ..exceptions import ObjectNotAccessibleError, ObjectNotCreatedError
 from ..mapper import EntityMapper
 from ..utils import load_yaml_file
@@ -25,9 +26,19 @@ class GetOrCreateImporter(ABC):
     def get_or_create(self, input_data: Any) -> Resource:
         obj = self._try_getting_object(input_data)
         if obj is not None:
+            self._count(EXISTING, input_data)
             return obj
 
-        return self._try_creating_object(input_data)
+        obj = self._try_creating_object(input_data)
+        self._count(CREATED if obj is not None else FAILED, input_data)
+        return obj
+
+    def _count(self, outcome: str, input_data: Any) -> None:
+        record_object(OBJECT_KINDS.get(self.object_name), outcome, self._counter_key(input_data))
+
+    def _counter_key(self, input_data: Any) -> Any:
+        """Ключ объекта для счётчика: объект с ключом засчитывается за прогон один раз."""
+        return None
 
     def _try_getting_object(self, input_data: Any) -> Optional[Resource]:
         obj, _ = self._search_object(input_data)
@@ -108,6 +119,14 @@ class CachedImporter(CacheMixin, GetOrCreateImporter, ABC):
     def _get_object(self, input_data: Any) -> Optional[Resource]:
         return self.get_from_cache(self._get_key(input_data))
 
+    def _counter_key(self, input_data: Any) -> Any:
+        # объект, созданный этим прогоном, при следующем обращении находится в кэше
+        try:
+            key = self._get_key(input_data)
+        except Exception:
+            return None
+        return None if key is None else (id(self), key)
+
     @abstractmethod
     def _get_key(self, input_data: Any) -> Optional[str]:
         pass
@@ -138,6 +157,7 @@ class GlobalObjectImporter(CachedImporter, ABC):
     def get_or_create(self, key: str) -> Optional[Resource]:
         obj = self.get_from_cache(self._get_key(key))
         if obj is not None:
+            self._count_existing(key)
             return obj
 
         # один ключ организации обрабатывается одним потоком за раз
@@ -146,22 +166,34 @@ class GlobalObjectImporter(CachedImporter, ABC):
         with key_lock:
             obj, not_found = self._search_object(key)
             if obj is not None:
+                # исход учитывается до записи в кэш: поток с быстрой веткой учтёт объект как существующий
+                self._count_existing(key)
                 self._put_to_cache(self._get_key(key), obj)
                 return obj
 
             if key not in self._objects_data:
                 logger.error(f"{self.object_name} with key {key} not found in {self._filename}")
+                self._count(FAILED, key)
                 raise self.error_class(key)
 
             # ключа нет в организации: название может быть занято другим объектом
             obj = self._find_by_name(self._objects_data[key]) if not_found else None
+            outcome = EXISTING
             if obj is None:
                 obj = self._try_creating_object(self._objects_data[key])
+                outcome = CREATED
             if obj is None:
+                self._count(FAILED, key)
                 raise self.error_class(key)
 
+            self._count(outcome, key)
             self._put_to_cache(self._get_key(key), obj)
             return obj
+
+    def _count_existing(self, key: str) -> None:
+        # объект организации без описания в выгрузке, например системное поле, не переносится
+        if key in self._objects_data:
+            self._count(EXISTING, key)
 
     def _find_by_name(self, input_data: Dict[str, Any]) -> Optional[Resource]:
         """Существующий объект, с которым сопоставляется ключ выгрузки; None — объект создаётся."""

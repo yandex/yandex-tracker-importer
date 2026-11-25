@@ -14,6 +14,7 @@ from .entities import GoalImporter, ProjectImporter
 from .fields import GlobalFieldImporter, LocalFieldImporter
 from .queue_objects import ComponentImporter, VersionImporter
 from ..constants import DEFAULT_TRACKER_UI_URL, NON_IMPORTABLE_ISSUE_FIELDS
+from ..counter import CREATED, EXISTING, FAILED, record_object
 from ..link_collectors import IssueLinksCollector
 from ..exceptions import IssueNotAccessibleError, LocalFieldNotExistsError
 from ..mapper import EntityMapper
@@ -71,8 +72,13 @@ class IssueImporter(GetOrCreateImporter):
     def get_or_create(self, input_data: Dict[str, Any], attachments_path: str) -> Tuple[Optional[Resource], bool]:
         """Задача, которая существует и закрыта для учётной записи импорта, например правами
         компонента, — IssueNotAccessibleError."""
-        issue_obj = self._try_getting_object(input_data)
+        try:
+            issue_obj = self._try_getting_object(input_data)
+        except IssueNotAccessibleError:
+            record_object("issues", EXISTING)
+            raise
         if issue_obj is not None:
+            record_object("issues", EXISTING)
             # у существующей задачи собираются связи с задачами, с которыми она ещё не связана
             if not input_data.get("links"):
                 return issue_obj
@@ -81,10 +87,14 @@ class IssueImporter(GetOrCreateImporter):
             except Exception:
                 logger.exception(f"Error loading links of issue {issue_obj.key}, its links are skipped")
                 return issue_obj
-            missing_links = [
-                link for link in input_data.get("links") or []
-                if self._mapper.get_issue_key(link.get("issue")) not in linked_keys
-            ]
+            missing_links = []
+            for link in self._readable_links(issue_obj, input_data.get("links") or []):
+                linked_key = self._linked_key(link)
+                if linked_key in linked_keys:
+                    # пара задач засчитывается один раз: связь есть в выгрузке обеих задач
+                    record_object("issue_links", EXISTING, frozenset((issue_obj.key, linked_key)))
+                else:
+                    missing_links.append(link)
             self._issue_links_collector.add_issue_links(issue_obj, missing_links)
             return issue_obj
 
@@ -96,10 +106,20 @@ class IssueImporter(GetOrCreateImporter):
         self._add_worklogs_spent(input_data, worklogs_data)
 
         issue_obj = self._try_creating_object(input_data)
+        record_object("issues", CREATED if issue_obj is not None else FAILED)
         if issue_obj is None:
             return None
+        # вложенные объекты, до которых не дошло заполнение задачи, засчитываются не перенесёнными
+        pending = {
+            "issue_attachments": len(attachments_data),
+            "issue_checklist_items": len(checklist_data),
+            "worklogs": len(worklogs_data),
+            "issue_comments": len(comments_data),
+        }
+        links_collected = False
         try:
             created_attachments = self._create_attachments(attachments_data, issue_obj, attachments_path)
+            pending["issue_attachments"] = 0
             text_normalizer = TextNormalizer(
                 self._mapper,
                 created_attachments,
@@ -108,14 +128,45 @@ class IssueImporter(GetOrCreateImporter):
             issue_obj = self._create_local_fields(input_data, issue_obj)
             issue_obj = self._update_description(issue_obj, text_normalizer)
             self._create_checklist(checklist_data, issue_obj)
+            pending["issue_checklist_items"] = 0
             self._create_worklogs(worklogs_data, issue_obj)
+            pending["worklogs"] = 0
             self._create_comments(comments_data, issue_obj, text_normalizer)
+            pending["issue_comments"] = 0
+            links = self._readable_links(issue_obj, links)
             self._issue_links_collector.add_issue_links(issue_obj, links)
+            links_collected = True
         except Exception:
             # задача создана: повторный импорт её найдёт и добавит только недостающие связи
             logger.exception(f"Error completing issue {issue_obj.key}, it is created partially")
+            for kind, count in pending.items():
+                for _ in range(count):
+                    record_object(kind, FAILED)
+            if not links_collected:
+                for link in links:
+                    linked_key = self._linked_key(link)
+                    record_object("issue_links", FAILED, frozenset((issue_obj.key, linked_key)) if linked_key else None)
 
         return issue_obj
+
+    def _linked_key(self, link: Any) -> Optional[str]:
+        """Ключ задачи на другом конце связи; None — ключ не разобрать."""
+        try:
+            return self._mapper.get_issue_key(link.get("issue"))
+        except Exception:
+            return None
+
+    def _readable_links(self, issue_obj: Resource, links: List[Any]) -> List[Any]:
+        """Связи с разборчивым ключом задачи на другом конце. Остальные не переносятся: сборщик связей
+        не принимает их вместе с соседними."""
+        readable = []
+        for link in links:
+            if self._linked_key(link) is None:
+                logger.error(f"Issue link of {issue_obj.key} has an unreadable issue key, it is not imported: {link}")
+                record_object("issue_links", FAILED)
+            else:
+                readable.append(link)
+        return readable
 
     def _add_worklogs_spent(self, input_data: Dict[str, Any], worklogs_data: List[Dict[str, Any]]) -> None:
         """Задаёт `spent` задачи суммой `duration` создаваемых ворклогов, если `spent` нет в выгрузке: импорт ворклога
@@ -359,6 +410,7 @@ class IssueImporter(GetOrCreateImporter):
                 }
             except Exception:
                 logger.exception(f"Error in preparing attachment data for issue {issue_obj.key}: {attachment}")
+                record_object("issue_attachments", FAILED)
                 continue
 
             attachment_obj = None
@@ -388,6 +440,7 @@ class IssueImporter(GetOrCreateImporter):
                         f"Error creating attachment for issue {issue_obj.key} with path: {prepared_data['full_path']}"
                     )
 
+            record_object("issue_attachments", CREATED if attachment_obj is not None else FAILED)
             if attachment_obj is not None:
                 created_attachments[attachment["filename"]] = attachment_obj
 
@@ -399,12 +452,15 @@ class IssueImporter(GetOrCreateImporter):
                 prepared_data = prepare_checklist_item_data(checklist_item, self._mapper)
             except Exception:
                 logger.exception(f"Error preparing checklist item for issue {issue_obj.key} with data: {checklist_item}")
+                record_object("issue_checklist_items", FAILED)
                 continue
 
             try:
                 create_checklist_item(issue_obj.checklist_items, prepared_data)
+                record_object("issue_checklist_items", CREATED)
             except Exception:
                 logger.exception(f"Error creating checklist item for issue {issue_obj.key} with data: {prepared_data}")
+                record_object("issue_checklist_items", FAILED)
 
     def _create_worklogs(self, worklogs_data: List[Dict[str, Any]], issue_obj: Resource) -> None:
         issue_created_at = str_to_datetime(issue_obj.createdAt)
@@ -424,12 +480,15 @@ class IssueImporter(GetOrCreateImporter):
                 }
             except Exception:
                 logger.exception(f"Error in preparing worklog data for issue {issue_obj.key}: {worklog}")
+                record_object("worklogs", FAILED)
                 continue
 
             if duration_to_ms(worklog["duration"]) is None:
                 logger.warning(f"Worklog for issue {issue_obj.key} has an invalid duration, it is skipped: {worklog}")
+                record_object("worklogs", FAILED)
                 continue
-            self._import_worklog(issue_obj, worklog, prepared_data)
+            imported = self._import_worklog(issue_obj, worklog, prepared_data)
+            record_object("worklogs", CREATED if imported else FAILED)
 
     def _is_importable_worklog(self, worklog: Dict[str, Any]) -> bool:
         """Ворклоги создаются импортом: импорт сохраняет автора и дату создания и не меняет затраченное время задачи.
@@ -442,7 +501,7 @@ class IssueImporter(GetOrCreateImporter):
             return False
         return True
 
-    def _import_worklog(self, issue_obj: Resource, worklog: Dict[str, Any], prepared_data: Dict[str, Any]) -> None:
+    def _import_worklog(self, issue_obj: Resource, worklog: Dict[str, Any], prepared_data: Dict[str, Any]) -> bool:
         """Импорт в две попытки: от имени `createdBy`, после отказа 400 или 422 — от имени пользователя, выполняющего
         импорт. Ворклог без `createdBy` импортируется от имени пользователя, выполняющего импорт, одной попыткой."""
         created_at = worklog.get("createdAt")
@@ -459,15 +518,19 @@ class IssueImporter(GetOrCreateImporter):
             import_account = str(self._get_myself().uid)
         except Exception:
             logger.exception(f"Error getting the import account, worklog for issue {issue_obj.key} is skipped: {worklog}")
-            return
-        created_by = self._mapper.get_user(worklog.get("createdBy")) or import_account
+            return False
+        try:
+            created_by = self._mapper.get_user(worklog.get("createdBy")) or import_account
+        except Exception:
+            logger.exception(f"Error mapping the author of worklog for issue {issue_obj.key}, it is skipped: {worklog}")
+            return False
         try:
             issue_obj.worklog.import_object(createdBy=created_by, createdAt=created_at, **prepared_data)
-            return
+            return True
         except (BadRequest, UnprocessableEntity):
             if created_by == import_account:
                 logger.exception(f"Error importing worklog for issue {issue_obj.key} with data: {prepared_data}")
-                return
+                return False
             # отказ без сохранения ворклога, например автора нет в организации
             logger.warning(
                 f"Worklog for issue {issue_obj.key} is not imported as {created_by}, "
@@ -476,12 +539,14 @@ class IssueImporter(GetOrCreateImporter):
         except Exception:
             # ворклог может быть уже сохранён: повтор не выполняется
             logger.exception(f"Error importing worklog for issue {issue_obj.key} with data: {prepared_data}")
-            return
+            return False
 
         try:
             issue_obj.worklog.import_object(createdBy=import_account, createdAt=created_at, **prepared_data)
+            return True
         except Exception:
             logger.exception(f"Error importing worklog for issue {issue_obj.key} with data: {prepared_data}")
+            return False
 
     def _get_myself(self) -> Resource:
         if self._myself is None:
@@ -519,12 +584,15 @@ class IssueImporter(GetOrCreateImporter):
                 }
             except Exception:
                 logger.exception(f"Error in preparing comment data for issue {issue_obj.key}: {comment}")
+                record_object("issue_comments", FAILED)
                 continue
 
             try:
                 issue_obj.comments.import_object(**prepared_data)
+                record_object("issue_comments", CREATED)
             except Exception:
                 logger.exception(f"Error creating comment for issue {issue_obj.key} with data: {prepared_data}")
+                record_object("issue_comments", FAILED)
 
     def _update_description(self, issue_obj: Resource, text_normalizer: TextNormalizer) -> Resource:
         old_description = issue_obj.description

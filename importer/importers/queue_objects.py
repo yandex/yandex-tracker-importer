@@ -104,6 +104,15 @@ class WorkflowImporter(GetOrCreateImporter):
             self._project_importer,
         ) = self._context
 
+    def _count(self, outcome: str, input_data: Any) -> None:
+        # служебный воркфлоу импорта не входит в выгрузку
+        if input_data is not self.DEFAULT_WORKFLOW_DATA:
+            super()._count(outcome, input_data)
+
+    def _counter_key(self, input_data: Any) -> Any:
+        # воркфлоу заводится на очередь: ключ выгрузки повторяется у разных очередей
+        return (input_data.get("queue"), input_data.get("key")) if isinstance(input_data, dict) else None
+
     def get_or_create(self, input_data: Dict[str, Any]) -> Optional[Resource]:
         workflow = super().get_or_create(input_data)
         current = workflow.as_dict() if workflow is not None and hasattr(workflow, "as_dict") else {}

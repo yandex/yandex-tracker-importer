@@ -12,6 +12,7 @@ from .entities import ProjectImporter
 from .fields import GlobalFieldImporter
 from .global_objects import IssueTypeImporter, ResolutionImporter
 from ..acl import AclUpdater
+from ..counter import FAILED
 from ..exceptions import BoardNotInDumpError
 from ..mapper import EntityMapper
 from ..state import ImportState
@@ -54,6 +55,7 @@ class TemplateImporter(CachedImporter, ABC):
         except Exception:
             # шаблон прежнего прогона не прочитался: создать его заново значило бы завести дубликат
             logger.exception(f"Error loading {self.object_name} {input_data.get('name')} created by a previous run, it is skipped")
+            self._count(FAILED, input_data)
             return None
         if template is not None and input_data.get("permissions"):
             self._update_permissions(template, input_data)
