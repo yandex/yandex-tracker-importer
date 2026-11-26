@@ -29,7 +29,7 @@ OTHER_SYSTEM_TAG = "other"
 SYSTEM_TAG_PATTERN = re.compile(r"[a-z0-9-]{1,64}")
 # номер выгрузки
 TOKEN_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,64}")
-# ключ настройки экспорта и вида объектов
+# ключ настройки экспорта
 KEY_PATTERN = re.compile(r"[a-z][a-z0-9_]{0,63}")
 # название системы и экспортёра, редакция: без точек, адрес хоста или почта не проходят
 NAME_PATTERN = re.compile(r"[^\W_][\w +()-]{0,63}")
@@ -128,10 +128,6 @@ def load_migration(data_path: str) -> Dict[str, Any]:
             },
         },
         "exported_at": _match(DATE_PATTERN, loaded.get("exported_at")),
-        "exported": {
-            key: value for key, value in _mapping(loaded.get("exported")).items()
-            if isinstance(key, str) and KEY_PATTERN.fullmatch(key) and isinstance(value, int) and not isinstance(value, bool)
-        },
     }
     system_tag = str(source.get("system_tag") or "")
     if not SYSTEM_TAG_PATTERN.fullmatch(system_tag):
