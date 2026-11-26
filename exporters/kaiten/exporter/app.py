@@ -10,6 +10,7 @@ from .config import get_config_content, get_generic_keys_mapping
 from .dump_results import build_summary
 from .kaiten_client import SimpleKaitenClient
 from .kaiten_dumper import KaitenDumper
+from .migration import write_migration
 
 
 logger = logging.getLogger(__name__)
@@ -74,6 +75,7 @@ def main() -> None:
 
     boards_mapper = get_generic_keys_mapping(project_path, "boards")
 
+    write_migration(data_path, "Kaiten", "kaiten", "kaiten-exporter")
     dumper = KaitenDumper(source_client, boards_mapper, data_path, max_workers=args.workers)
     results = []
     for result in tqdm(dumper.dump(), total=len(boards_mapper), desc="Boards"):

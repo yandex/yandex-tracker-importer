@@ -7,6 +7,7 @@ from typing import Any, List, Optional
 from .bitrix_client import SimpleBitrixClient
 from .bitrix_dumper import BitrixDumper
 from .config import get_config_content, get_config_file, get_yaml_config
+from .migration import write_migration
 
 
 def init_logging(dump_path: str) -> None:
@@ -76,6 +77,7 @@ def main() -> None:
     if group_ids is not None:
         check_group_config(project_path, tasks_filter)
 
+    write_migration(data_path, "Bitrix24", "bitrix24", "bitrix-exporter")
     source_client = get_bitrix_client(webhook_url)
     failures = BitrixDumper(source_client, data_path).dump(
         projects_filter=projects_filter, tasks_filter=tasks_filter, group_ids=group_ids

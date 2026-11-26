@@ -73,6 +73,7 @@ PYTHONPATH=<каталог экспортёра> python -m exporter
 
 Экспорт пишет в рабочую директорию:
 - `data` — данные для импорта, формат описан в [документации импортёра](https://github.com/yandex/yandex-tracker-importer/tree/main/docs);
+- `data/migration.yaml` — сведения о выгрузке;
 - `logs` — журнал `export-<дата>.log` и список перенумерованных задач `renumbered-<дата>.csv`;
 - `state/yougile_keys.cfg` — выданные ключи задач, нужен для повторной выгрузки.
 

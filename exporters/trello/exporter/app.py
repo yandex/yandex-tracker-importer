@@ -9,6 +9,7 @@ from .config import get_config_content, get_generic_keys_mapping
 from .dump_results import build_summary
 from .trello_client import SimpleTrelloClient
 from .trello_dumper import TrelloDumper
+from .migration import write_migration
 
 
 logger = logging.getLogger(__name__)
@@ -58,6 +59,7 @@ def main() -> None:
     source_trello_client = get_trello_client(source_api, source_token)
     boards_mapper = get_generic_keys_mapping(project_path, "boards")
 
+    write_migration(data_path, "Trello", "trello", "trello-exporter")
     dumper = TrelloDumper(source_trello_client, boards_mapper, data_path, max_workers=args.workers)
     results = []
     stop_error = None

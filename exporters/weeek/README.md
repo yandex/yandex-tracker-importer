@@ -143,6 +143,7 @@ data/
 ├── portfolios/
 │   └── <название портфеля>_<id>/
 │       └── portfolio.yaml
+├── migration.yaml     ← сведения о выгрузке
 ├── boards.yaml
 ├── statuses.yaml
 ├── resolutions.yaml

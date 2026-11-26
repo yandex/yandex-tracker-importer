@@ -10,6 +10,7 @@ from .config import get_config_content, get_generic_keys_mapping
 from .dump_results import build_summary
 from .weeek_client import SimpleWeeekClient
 from .weeek_dumper import WeeekDumper
+from .migration import write_migration
 
 
 logger = logging.getLogger(__name__)
@@ -64,6 +65,7 @@ def main() -> None:
     projects_mapper = get_generic_keys_mapping(project_path, "projects")
     users_mapping = get_generic_keys_mapping(project_path, "users", validate_file_exist=False)
 
+    write_migration(data_path, "WEEEK", "weeek", "weeek-exporter")
     dumper = WeeekDumper(source_client, projects_mapper, users_mapping, data_path, max_workers=args.workers)
     results = []
     for result in tqdm(dumper.dump(), total=len(projects_mapper), desc="Projects"):

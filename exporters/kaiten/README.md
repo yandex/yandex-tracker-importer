@@ -133,6 +133,7 @@ data/
 │           └── attachments/
 │               ├── spec_55.pdf
 │               └── image_56.png
+├── migration.yaml       ← сведения о выгрузке
 ├── boards.yaml
 ├── statuses.yaml
 ├── resolutions.yaml

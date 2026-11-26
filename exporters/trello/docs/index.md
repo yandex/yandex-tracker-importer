@@ -85,6 +85,7 @@ data/
 │           └── attachments/
 │               ├── file_123.pdf
 │               └── image_321.png
+├── migration.yaml     ← сведения о выгрузке
 └── statuses.yaml
 ```
 

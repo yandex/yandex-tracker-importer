@@ -10,6 +10,7 @@ from .config import get_config_content, get_generic_keys_mapping
 from .dump_results import build_summary
 from .youtrack_client import SimpleYouTrackClient
 from .youtrack_dumper import YouTrackDumper
+from .migration import write_migration
 
 
 logger = logging.getLogger(__name__)
@@ -66,6 +67,7 @@ def main() -> None:
     users_mapping = get_generic_keys_mapping(project_path, "users", validate_file_exist=False)
 
     restricted_component = get_config_content(project_path, "restricted_component", validate_file_exist=False)
+    write_migration(data_path, "YouTrack", "youtrack", "youtrack-exporter")
     dumper = YouTrackDumper(
         source_client, projects_mapper, users_mapping, data_path, max_workers=args.workers,
         restricted_component=restricted_component,

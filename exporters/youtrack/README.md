@@ -151,6 +151,7 @@ data/
 │       └── <QUEUE_KEY>-<N>/
 │           ├── issue.yaml
 │           └── attachments/
+├── migration.yaml     ← сведения о выгрузке
 ├── boards.yaml
 ├── statuses.yaml
 ├── resolutions.yaml

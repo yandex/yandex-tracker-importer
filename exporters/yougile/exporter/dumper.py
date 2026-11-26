@@ -11,6 +11,7 @@ from .api_client import YouGileApi
 from .caches import StickerCache, UserCache
 from .exceptions import ExportConfigError, ExportIncompleteError, YouGileAPIException
 from .key_state import KeyState
+from .migration import write_migration
 from .project_dumper import ProjectDumper
 from .projects_config import parse_projects
 from .task_dumper import BUILD_PREFIX, PREVIOUS_PREFIX, TaskDumper
@@ -54,6 +55,7 @@ class YouGileDumper:
         Raises ``ExportConfigError`` with all problems found before anything is written.
         """
         projects, tasks_by_project = self._check(project_lines)
+        write_migration(self.dump_path, "YouGile", "yougile", "yougile-exporter")
         self._remove_build_directories()
 
         tasks_to_dump = []
