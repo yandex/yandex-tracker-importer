@@ -1,6 +1,6 @@
 import logging
 from abc import ABC
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from typing import Any, Dict, Optional, Tuple
 
 from yandex_tracker_client import TrackerClient
@@ -8,6 +8,7 @@ from yandex_tracker_client.exceptions import NotFound
 from yandex_tracker_client.objects import Resource
 
 from .base import CachedImporter, GlobalObjectImporter
+from ..api_log import not_found_expected
 from ..exceptions import (
     LocalFieldNotExistsError,
     GlobalFieldNotCreatedError
@@ -119,11 +120,13 @@ class FieldImporter(CachedImporter, ABC):
             yield
             return
 
+        system = get_optional(get_optional(field_obj, "category"), "id") == SYSTEM_FIELDS_CATEGORY_ID
         try:
-            self._set_readonly(field_obj, False)
+            with not_found_expected() if system else nullcontext():
+                self._set_readonly(field_obj, False)
         except NotFound:
             # у системного поля, например статуса, запрет редактирования не меняется
-            if get_optional(get_optional(field_obj, "category"), "id") != SYSTEM_FIELDS_CATEGORY_ID:
+            if not system:
                 raise
             yield
             return

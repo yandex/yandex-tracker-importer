@@ -2,7 +2,7 @@
 ALL_PARTICIPANTS_GROUP_ID = 1
 
 # версия импортёра — дата верхней записи RELEASE_NOTES.md
-IMPORTER_VERSION = "2026-11-23"
+IMPORTER_VERSION = "2026-12-01"
 
 # Адрес веб-интерфейса Трекера по умолчанию, используется в ссылках на вложения внутри текстов
 DEFAULT_TRACKER_UI_URL = "https://tracker.yandex.ru"

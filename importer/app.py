@@ -6,12 +6,15 @@ from datetime import datetime
 import yandex_tracker_client as tracker_client
 
 from .config import load_config
+from .counter import COUNTER
 from .mapper import EntityMapper
 from .migration import MigrationReport
 from .tracker_importer import TrackerImporter
+from .ui import print_summary
 
 
-def init_logging(dump_path: str, log_level: str = "INFO") -> None:
+def init_logging(dump_path: str, log_level: str = "INFO") -> str:
+    """Возвращает путь к журналу запуска."""
     logs_path = os.path.join(dump_path, "logs")
     os.makedirs(logs_path, exist_ok=True)
 
@@ -19,13 +22,13 @@ def init_logging(dump_path: str, log_level: str = "INFO") -> None:
     logger.setLevel(getattr(logging, log_level.upper()))
     formatter = logging.Formatter('%(asctime)s - %(process)d - %(name)s - %(levelname)s - %(message)s')
 
-    file_handler = logging.FileHandler(
-        os.path.join(logs_path, f'import-{datetime.now().strftime("%Y-%m-%d_%H-%M-%S")}.log')
-    )
+    log_path = os.path.join(logs_path, f'import-{datetime.now().strftime("%Y-%m-%d_%H-%M-%S")}.log')
+    file_handler = logging.FileHandler(log_path)
     file_handler.setLevel(logging.DEBUG)
     file_handler.setFormatter(formatter)
 
     logger.addHandler(file_handler)
+    return log_path
 
 
 def get_tracker_client(api_url: str, token: str, org_id: str = None, cloud_org_id: str = None):
@@ -75,7 +78,7 @@ def main() -> None:
 
     project_path = os.getcwd()
 
-    init_logging(project_path, args.log_level)
+    log_path = init_logging(project_path, args.log_level)
 
     cfg = load_config(project_path)
     dest_client = get_tracker_client(
@@ -107,10 +110,17 @@ def main() -> None:
     except BaseException:
         report.finish("failed")
         raise
-    report.finish("done")
+    result = report.finish("done")
 
     progress_tracker.close_all()
-    progress_tracker.statistics.print_statistics()
+    print_summary(
+        COUNTER.snapshot(),
+        entity_mapper.matched_by_name,
+        report.errors,
+        succeeded=result == "success",
+        log_path=os.path.relpath(log_path, project_path),
+        report_written=report.written,
+    )
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@ from yandex_tracker_client.objects import Resource
 
 from .entities import ProjectImporter
 from .fields import GlobalFieldImporter
+from ..api_log import not_found_expected
 from ..counter import CREATED, EXISTING, FAILED, record_object
 from ..exceptions import BoardNotImportedError
 from ..mapper import EntityMapper
@@ -186,7 +187,8 @@ class BoardImporter:
         created_id = self._boards_state.get(source_id)
         if created_id is not None:
             try:
-                board = self._client.boards.get(created_id)
+                with not_found_expected():
+                    board = self._client.boards.get(created_id)
             except NotFound:
                 # доску прежнего прогона удалили: создаётся заново; другая ошибка чтения передаётся
                 # выше — новая доска стала бы дубликатом
@@ -337,7 +339,8 @@ class BoardImporter:
         created_id = self._sprints_state.get(source_id)
         if created_id is not None:
             try:
-                sprint = self._client.sprints.get(created_id)
+                with not_found_expected():
+                    sprint = self._client.sprints.get(created_id)
             except NotFound:
                 logger.info(f"Sprint {created_id} created by a previous run is not found, it is created again")
         if sprint is None:

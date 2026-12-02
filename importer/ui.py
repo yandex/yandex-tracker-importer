@@ -1,6 +1,13 @@
 import os
 from dataclasses import dataclass
+from typing import Dict
+
 from tqdm import tqdm
+
+from .counter import KINDS, OUTCOMES
+
+SUMMARY_COLUMNS = ("Создано", "Уже было", "Не перенесено")
+MATCHED_TITLES = {"statuses": "статус", "issue_types": "тип задачи"}
 
 
 @dataclass
@@ -19,40 +26,6 @@ class ImportStatistics:
 
     portfolios_imported: int = 0
     portfolios_failed: int = 0
-
-    def print_statistics(self) -> None:
-        print("\n" + "="*60)
-        print(" " * 20 + "IMPORT STATISTICS")
-        print("="*60)
-
-        print("\n📁 QUEUES:")
-        total_queues = self.queues_imported + self.queues_failed
-        print(f"   Imported: {self.queues_imported}/{total_queues}")
-
-        print("\n📋 ISSUES:")
-        total_issues = self.issues_imported + self.issues_failed
-        print(f"   Imported: {self.issues_imported}/{total_issues}")
-
-        total_projects = self.projects_imported + self.projects_failed
-        total_goals = self.goals_imported + self.goals_failed
-        total_portfolios = self.portfolios_imported + self.portfolios_failed
-
-        if total_projects + total_goals + total_portfolios > 0:
-            print("\n🏢 ENTITIES:")
-            if total_projects > 0:
-                print(f"   Projects: {self.projects_imported}/{total_projects}")
-
-            if total_goals > 0:
-                print(f"   Goals: {self.goals_imported}/{total_goals}")
-
-            if total_portfolios > 0:
-                print(f"   Portfolios: {self.portfolios_imported}/{total_portfolios}")
-
-        print("\n" + "="*60)
-        entities_failed = self.projects_failed + self.goals_failed + self.portfolios_failed
-        if self.queues_failed == 0 and self.issues_failed == 0 and entities_failed == 0:
-            print(" " * 15 + "✅ IMPORT COMPLETED SUCCESSFULLY")
-            print("="*60 + "\n")
 
 
 class ImportProgressTracker:
@@ -176,3 +149,46 @@ class ImportProgressTracker:
 
         self.queue_pbar.close()
         self.issue_pbar.close()
+
+
+def print_summary(
+    counts: Dict[str, Dict[str, int]],
+    matched_by_name: Dict[str, Dict[str, str]],
+    errors: int,
+    succeeded: bool,
+    log_path: str,
+    report_written: bool = True,
+) -> None:
+    """Печатает счётчики объектов, сопоставления по названию и сведения о журнале."""
+    rows = [(KINDS.get(kind, kind), values) for kind, values in counts.items() if any(values.values())]
+    width = max([len("Объекты")] + [len(title) for title, _ in rows])
+    column = max(len(title) for title in SUMMARY_COLUMNS)
+    lines = [f"{'Объекты':<{width}}" + "".join(f"  {title:>{column}}" for title in SUMMARY_COLUMNS)]
+    lines += [
+        f"{title:<{width}}" + "".join(f"  {values[outcome]:>{column}}" for outcome in OUTCOMES)
+        for title, values in rows
+    ]
+    rule = "=" * len(lines[0])
+
+    print("\n" + rule)
+    print("ИТОГИ ИМПОРТА".center(len(rule)).rstrip())
+    print(rule)
+    print("\n".join(lines))
+    matched = [
+        f"   {MATCHED_TITLES.get(kind, kind)} {key} → {target}"
+        for kind, keys in matched_by_name.items()
+        for key, target in sorted(keys.items())
+    ]
+    if matched:
+        print("\nНе созданы, взяты существующие с тем же названием (ключ выгрузки → ключ в Трекере):")
+        print("\n".join(matched))
+    print(f"\nОшибок импорта: {errors}")
+    print(f"Журнал: {log_path}")
+    if not report_written:
+        print("⚠️  Комментарий с итогом не записан в служебный проект, подробности — в журнале")
+    print(rule)
+    if succeeded:
+        print("✅ Импорт завершён без ошибок")
+    else:
+        print("⚠️  Перенесено не всё, подробности — в журнале")
+    print(rule + "\n")

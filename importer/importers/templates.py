@@ -12,6 +12,7 @@ from .entities import ProjectImporter
 from .fields import GlobalFieldImporter
 from .global_objects import IssueTypeImporter, ResolutionImporter
 from ..acl import AclUpdater
+from ..api_log import not_found_expected
 from ..counter import FAILED
 from ..exceptions import BoardNotInDumpError
 from ..mapper import EntityMapper
@@ -69,7 +70,8 @@ class TemplateImporter(CachedImporter, ABC):
             return None
 
         try:
-            return self.collection.get(created_id)
+            with not_found_expected():
+                return self.collection.get(created_id)
         except NotFound:
             logger.info(f"{self.object_name} {created_id} created by a previous run is not found, it is created again")
             return None

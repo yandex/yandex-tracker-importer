@@ -4,6 +4,7 @@ from typing import Any, Callable, Dict, Optional
 from yandex_tracker_client import TrackerClient
 from yandex_tracker_client.objects import Resource
 
+from .api_log import not_found_expected
 from .groups import GroupResolver
 from .mapper import EntityMapper
 from .utils import clean_empty, get_optional
@@ -78,7 +79,8 @@ class AclUpdater:
         target = self._mapper.get_user(user)
         if target not in self._user_uids:
             try:
-                self._user_uids[target] = str(self._client.users.get(target).uid)
+                with not_found_expected():
+                    self._user_uids[target] = str(self._client.users.get(target).uid)
             except Exception:
                 logger.warning(f"User {user} is not found, it is skipped in permissions of {name}: check mapping/users.cfg")
                 self._user_uids[target] = None

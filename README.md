@@ -76,5 +76,6 @@ podman run --rm \
 
 ## Требования
 
-* Доступ к API Yandex Tracker
+* OAuth-токен администратора организации Yandex Tracker с доступами `tracker:read` и `tracker:write` — [как получить](https://yandex.ru/support/tracker/ru/api/access)
+* ID организации Яндекс 360 или Яндекс Облака
 * Установленный Docker или Podman

@@ -9,6 +9,7 @@ from yandex_tracker_client import TrackerClient
 from yandex_tracker_client.objects import Resource
 from yandex_tracker_client.exceptions import NotFound
 
+from ..api_log import not_found_expected
 from ..counter import CREATED, EXISTING, FAILED, OBJECT_KINDS, record_object
 from ..exceptions import ObjectNotAccessibleError, ObjectNotCreatedError
 from ..mapper import EntityMapper
@@ -47,7 +48,8 @@ class GetOrCreateImporter(ABC):
     def _search_object(self, input_data: Any) -> Tuple[Optional[Resource], bool]:
         """Найденный объект и признак ответа «не найден»."""
         try:
-            obj = self._get_object(input_data)
+            with not_found_expected():
+                obj = self._get_object(input_data)
             if obj is not None:
                 logger.info(f"The object {self.object_name} with data {input_data} exists")
             return obj, False

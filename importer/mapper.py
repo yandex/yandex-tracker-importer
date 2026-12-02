@@ -13,6 +13,8 @@ class EntityMapper:
         self._priorities_map = get_generic_keys_mapping(project_path, "priorities", validate_file_exist=False)
         self._fields_map = get_generic_keys_mapping(project_path, "fields", validate_file_exist=False)
         self._groups_map = get_generic_keys_mapping(project_path, "groups", validate_file_exist=False)
+        # ключи выгрузки, сопоставленные импортом с существующими объектами по названию
+        self.matched_by_name: Dict[str, Dict[str, str]] = {"statuses": {}, "issue_types": {}}
 
     def _get_mapping_value(self, mapping: Dict[str, str], key: Optional[str]) -> Optional[str]:
         if key is None:
@@ -33,6 +35,7 @@ class EntityMapper:
 
     def map_status(self, status_key: str, target_key: str) -> None:
         self._statuses_map[status_key] = target_key
+        self.matched_by_name["statuses"][status_key] = target_key
 
     def get_resolution(self, resolution_key: Optional[str]) -> Optional[str]:
         return self._get_mapping_value(self._resolutions_map, resolution_key)
@@ -45,6 +48,7 @@ class EntityMapper:
 
     def map_issue_type(self, issue_type_key: str, target_key: str) -> None:
         self._issue_types_map[issue_type_key] = target_key
+        self.matched_by_name["issue_types"][issue_type_key] = target_key
 
     def get_priority(self, priority_key: Optional[str]) -> Optional[str]:
         return self._get_mapping_value(self._priorities_map, priority_key)

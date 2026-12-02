@@ -12,6 +12,7 @@ from yandex_tracker_client import TrackerClient
 from yandex_tracker_client.exceptions import NotFound
 from yandex_tracker_client.objects import Resource
 
+from .api_log import not_found_expected
 from .config import get_generic_keys_mapping
 from .constants import ALL_PARTICIPANTS_GROUP_ID, IMPORTER_VERSION
 from .counter import COUNTER, CREATED, EXISTING, FAILED, KINDS
@@ -66,8 +67,8 @@ PROJECT_DESCRIPTION = (
 
 
 class ErrorCounter(logging.Handler):
-    """Ошибки импорта в журнале. Ошибки клиента API не считаются: он пишет в журнал и ожидаемые
-    ответы, например 404 при поиске ещё не созданной задачи."""
+    """Ошибки импорта в журнале. Ошибки клиента API не считаются: он пишет в журнал и ответы, которые
+    импорт обрабатывает, например 409 при создании версии, которая уже есть."""
 
     def __init__(self) -> None:
         super().__init__(level=logging.ERROR)
@@ -188,6 +189,7 @@ class MigrationReport:
         self._error_counter = ErrorCounter()
         self._project = None
         self._comment = None
+        self._written = False
         self._run_number = None
         self._started = None
 
@@ -219,19 +221,30 @@ class MigrationReport:
         except Exception:
             logger.exception("Error writing the import run to the migration project")
 
-    def finish(self, result: str) -> None:
+    @property
+    def errors(self) -> int:
+        return self._error_counter.count
+
+    @property
+    def written(self) -> bool:
+        """Итог запуска записан в служебный проект."""
+        return self._written
+
+    def finish(self, result: str) -> str:
         """`result` — `interrupted` (Ctrl+C) или `failed` (импорт остановлен ошибкой); иначе итог
-        определяется по ошибкам."""
+        определяется по ошибкам. Возвращает итог запуска."""
         logging.getLogger().removeHandler(self._error_counter)
         if result not in ("interrupted", "failed"):
             failed = any(counts[FAILED] for counts in COUNTER.snapshot().values())
             result = "errors" if failed or self._error_counter.count else "success"
         if self._comment is None:
-            return
+            return result
         try:
             self._comment.update(text=self._render(result, finished=datetime.now(timezone.utc)))
+            self._written = True
         except Exception:
             logger.exception("Error writing the import result to the migration project")
+        return result
 
     def _saved_project(self) -> Optional[Resource]:
         """Проект, созданный прежним запуском из этого рабочего каталога: поиск находит новый проект не
@@ -240,7 +253,8 @@ class MigrationReport:
         if project_id is None:
             return None
         try:
-            return self._client.project[project_id]
+            with not_found_expected():
+                return self._client.project[project_id]
         except Exception as error:
             if not isinstance(error, NotFound):
                 logger.warning(f"Migration project {project_id} is not available ({error}), it is searched by tags")

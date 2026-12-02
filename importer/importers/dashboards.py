@@ -10,6 +10,7 @@ from .base import GetOrCreateImporter
 from .fields import GlobalFieldImporter
 from .filters import FilterImporter
 from ..acl import AclUpdater
+from ..api_log import not_found_expected
 from ..counter import CREATED, EXISTING, FAILED, record_object
 from ..constants import DEFAULT_TRACKER_UI_URL
 from ..exceptions import (
@@ -178,7 +179,8 @@ class DashboardImporter(GetOrCreateImporter):
             return None
 
         try:
-            dashboard_obj = self._dashboards.get(created_id)
+            with not_found_expected():
+                dashboard_obj = self._dashboards.get(created_id)
         except NotFound:
             return None
         except Exception:
@@ -211,8 +213,9 @@ class DashboardImporter(GetOrCreateImporter):
         # отсутствие поиска определяется по первому запросу; ошибка на следующих страницах — сбой,
         # дашборд пропускается
         try:
-            pages = iter(self._dashboards.find(name=self._search_query(name)))
-            first = next(pages, None)
+            with not_found_expected():
+                pages = iter(self._dashboards.find(name=self._search_query(name)))
+                first = next(pages, None)
         except TrackerServerError as error:
             if error.status_code not in SEARCH_UNAVAILABLE_STATUSES:
                 raise
@@ -295,7 +298,8 @@ class DashboardImporter(GetOrCreateImporter):
     def _owner_ids(self, owner: str) -> set:
         if owner not in self._owners:
             try:
-                user = self._client.users.get(owner)
+                with not_found_expected():
+                    user = self._client.users.get(owner)
                 ids = {
                     str(value)
                     for value in (get_optional(user, key) for key in ("uid", "trackerUid", "passportUid", "cloudUid"))
