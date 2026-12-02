@@ -4,6 +4,7 @@ from typing import Dict
 
 from tqdm import tqdm
 
+from .constants import FEEDBACK_FORM_URL
 from .counter import KINDS, OUTCOMES
 
 SUMMARY_COLUMNS = ("Создано", "Уже было", "Не перенесено")
@@ -159,7 +160,8 @@ def print_summary(
     log_path: str,
     report_written: bool = True,
 ) -> None:
-    """Печатает счётчики объектов, сопоставления по названию и сведения о журнале."""
+    """Печатает счётчики объектов, сопоставления по названию, сведения о журнале, исход запуска и ссылку
+    на форму обратной связи."""
     rows = [(KINDS.get(kind, kind), values) for kind, values in counts.items() if any(values.values())]
     width = max([len("Объекты")] + [len(title) for title, _ in rows])
     column = max(len(title) for title in SUMMARY_COLUMNS)
@@ -191,4 +193,5 @@ def print_summary(
         print("✅ Импорт завершён без ошибок")
     else:
         print("⚠️  Перенесено не всё, подробности — в журнале")
-    print(rule + "\n")
+    print(rule)
+    print(f"Расскажите, как прошёл перенос: {FEEDBACK_FORM_URL}\n")
