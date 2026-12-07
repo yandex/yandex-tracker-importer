@@ -6,11 +6,14 @@ from datetime import datetime
 import yandex_tracker_client as tracker_client
 
 from .config import load_config
+from .constants import NON_ISSUE_PRIORITIES
 from .counter import COUNTER
+from .exceptions import ConfigValidationError
 from .mapper import EntityMapper
 from .migration import MigrationReport
 from .tracker_importer import TrackerImporter
 from .ui import print_summary
+from .utils import get_optional
 
 
 def init_logging(dump_path: str, log_level: str = "INFO") -> str:
@@ -41,6 +44,24 @@ def get_tracker_client(api_url: str, token: str, org_id: str = None, cloud_org_i
         cloud_org_id=cloud_org_id,
         api_version="v3",
     )
+
+
+def check_priority_mapping(client, mapper: EntityMapper) -> None:
+    """Проверяет приоритеты справа в `mapping/priorities.cfg` до первой записи: задачу с приоритетом, которого
+    в организации нет или который задачи не принимают, API отклоняет. Пустое значение справа не проверяется,
+    номер приоритета сверяется с номерами приоритетов организации."""
+    targets = {target for target in mapper.priority_targets() if target}
+    if not targets:
+        return
+    priorities = sorted(client.priorities.get_all(), key=lambda priority: get_optional(priority, "order") or 0)
+    accepted = [priority for priority in priorities if priority.key not in NON_ISSUE_PRIORITIES]
+    known = {priority.key for priority in accepted} | {str(get_optional(priority, "id")) for priority in accepted}
+    rejected = sorted(targets - known)
+    if rejected:
+        raise ConfigValidationError(
+            f"mapping/priorities.cfg: not in the organization or not accepted for issues: {', '.join(rejected)}; "
+            f"accepted: {', '.join(priority.key for priority in accepted)}"
+        )
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -89,6 +110,7 @@ def main() -> None:
     )
 
     entity_mapper = EntityMapper(project_path)
+    check_priority_mapping(dest_client, entity_mapper)
     data_path = os.path.join(project_path, args.data_dir or "data")
 
     # отчёт — до импортёров: ошибки при их создании тоже попадают в итог запуска

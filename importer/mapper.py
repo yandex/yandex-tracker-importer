@@ -1,4 +1,4 @@
-from typing import Optional, Dict
+from typing import Dict, Optional, Set
 from .config import get_generic_keys_mapping
 
 
@@ -52,6 +52,10 @@ class EntityMapper:
 
     def get_priority(self, priority_key: Optional[str]) -> Optional[str]:
         return self._get_mapping_value(self._priorities_map, priority_key)
+
+    def priority_targets(self) -> Set[str]:
+        """Приоритеты, в которые `priorities.cfg` переводит приоритеты выгрузки."""
+        return set(self._priorities_map.values())
 
     def get_field(self, field_key: Optional[str]) -> Optional[str]:
         return self._get_mapping_value(self._fields_map, field_key)
