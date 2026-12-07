@@ -37,7 +37,7 @@ RESOLUTION_NAME = {"en": "Fixed", "ru": "Решён"}
 # status of a task outside the board columns and the initial status of a queue without boards
 OPEN_STATUS_KEY = "open"
 OPEN_STATUS_NAME = "Открыт"
-# final step of every workflow: completed tasks outside the board columns
+# final step of every workflow and the status of completed tasks
 RESOLVED_STATUS_KEY = "resolved"
 RESOLVED_STATUS_NAME = "Решён"
 
@@ -434,7 +434,8 @@ class ProjectToQueueDumper(BaseDumper):
 
 
 class BoardDumper:
-    """WEEEK board -> board of `boards.yaml`; its columns hold the statuses of the WEEEK columns. The only board of a
+    """WEEEK board -> board of `boards.yaml`; its columns hold the statuses of the WEEEK columns. The first column also
+    holds «Открыт» when it is the initial status of the queue, the last column also holds «Решён». The only board of a
     project gets the add rule by its queue."""
 
     @staticmethod
@@ -446,6 +447,10 @@ class BoardDumper:
                 continue
             used.add(status)
             columns.append({"id": str(column.get("id")), "name": column.get("name"), "statuses": [status]})
+        if columns:
+            if plan.initial_status == OPEN_STATUS_KEY:
+                columns[0]["statuses"].append(OPEN_STATUS_KEY)
+            columns[-1]["statuses"].append(RESOLVED_STATUS_KEY)
         return {
             "id": entity_id(plan.workspace_id, "board", board.get("id")),
             "name": board.get("name"),
@@ -628,13 +633,17 @@ class TaskDumper(BaseDumper):
 
     @staticmethod
     def _prepare_status(task: Dict[str, Any], plan: QueuePlan) -> Optional[str]:
+        """A completed task is resolved: a resolution belongs to a final status. Other tasks get the status of their
+        column, a task outside columns gets the initial status of the queue."""
+        if is_completed(task):
+            return RESOLVED_STATUS_KEY
         column_id = task_column(task, plan.project_id)
         if column_id is not None:
             status = plan.status_by_column_id.get(column_id)
             if status:
                 return status
-            logger.warning(f"Task {task.get('id')} is in column {column_id} missing from its project, it gets the initial status of the queue or, when completed, the resolved status")
-        return RESOLVED_STATUS_KEY if is_completed(task) else plan.initial_status
+            logger.warning(f"Task {task.get('id')} is in column {column_id} missing from its project, it gets the initial status of the queue")
+        return plan.initial_status
 
     def _prepare_resolution(self, task: Dict[str, Any], author: Optional[str]) -> Dict[str, Any]:
         """A completed task is resolved at its completion, not earlier than its creation. The WEEEK API does not
@@ -645,7 +654,7 @@ class TaskDumper(BaseDumper):
         resolved_by = next(iter(assignees), None) or author
         resolved_at = latest_tracker_datetime([task.get("completedAt") or task.get("updatedAt"), task.get("createdAt")])
         if not resolved_by or not resolved_at:
-            logger.warning(f"Task {task.get('id')} is completed, but has no dates or users: it is not resolved")
+            logger.warning(f"Task {task.get('id')} is completed, but has no dates or users: it gets no resolution")
             return {}
         return {"resolution": RESOLUTION_KEY, "resolvedAt": resolved_at, "resolvedBy": resolved_by}
 
@@ -798,7 +807,13 @@ class TaskDumper(BaseDumper):
 
     @staticmethod
     def _prepare_boards(task: Dict[str, Any], plan: QueuePlan) -> List[str]:
+        """The board of the task; when a project has one board and it has columns, every task of the queue is on it:
+        the add rule of the board does not fire when the importer creates a task."""
         board_id = task_location(task, plan.project_id).get("boardId")
+        if len(plan.columns_by_board) == 1:
+            [(only_board_id, columns)] = plan.columns_by_board.items()
+            if columns:
+                board_id = only_board_id
         if board_id is None or board_id not in plan.columns_by_board:
             return []
         return [entity_id(plan.workspace_id, "board", board_id)]
