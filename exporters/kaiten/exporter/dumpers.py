@@ -883,6 +883,7 @@ class CardDumper(BaseDumper):
         return links
 
     def _prepare_worklogs(self, time_logs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Time logs as worklogs of their ``user``."""
         result = []
         for log in time_logs:
             minutes = log.get("time_spent") or log.get("duration") or 0
@@ -890,6 +891,8 @@ class CardDumper(BaseDumper):
                 "start": to_tracker_datetime(log.get("for_date") or log.get("date") or log.get("created")),
                 "duration": int(minutes) * 60 * 1000,  # Kaiten stores minutes; Tracker wants ms
                 "comment": log.get("comment"),
+                "createdAt": to_tracker_datetime(log.get("created")),
+                "createdBy": self._prepare_user(log.get("user")),
             })
         return result
 
