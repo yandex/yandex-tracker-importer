@@ -1,0 +1,17 @@
+-------------------------------------------------------------------------------
+Export control notice
+-------------------------------------------------------------------------------
+
+It is necessary to comply with the applicable export control laws and 
+regulations. We declare that we comply with the applicable export control laws 
+and regulations for the published software, and we expect the users of the 
+software and the contributors to it to be compliant with them as well.
+
+-------------------------------------------------------------------------------
+Third-party code
+-------------------------------------------------------------------------------
+
+exporter/jira2markdown is a copy of jira2markdown 0.6
+(https://github.com/catcombo/jira2markdown), Copyright (c) Evgeniy Krysanov,
+licensed under the MIT License, see exporter/jira2markdown/LICENSE. The copy
+uses relative imports and drops the «|smart-link» suffix of link addresses.
