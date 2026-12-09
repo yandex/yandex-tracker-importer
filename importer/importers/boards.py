@@ -81,6 +81,7 @@ class BoardImporter:
         self._dumped_boards = {str(board["id"]) for board in self._boards_data}
         self._dumped_sprints = {str(sprint["id"]) for board in self._boards_data for sprint in board["sprints"]}
         self._imported = False
+        self._permissions_file: Optional[str] = None
         # доски и спринты, которые не создаются из-за данных или ответа API: повторный прогон их не
         # создаст. Номера досок и спринтов в исходной организации пересекаются, поэтому множества разные
         self._unavailable_boards = set()
@@ -114,6 +115,11 @@ class BoardImporter:
                 logger.error(f"Sprints without id of board {board['id']} are skipped")
             loaded.append({**board, "sprints": sprints})
         return loaded
+
+    @property
+    def permissions_file(self) -> Optional[str]:
+        """Файл со ссылками на закрытые доски, если этот прогон его записал."""
+        return self._permissions_file
 
     def in_dump(self, source_id: Any) -> bool:
         """Доска из выгрузки, которую можно перенести: отклонённая API в этом прогоне — нет."""
@@ -391,4 +397,5 @@ class BoardImporter:
                 "исходной системе, — в настройках доски.\n\n"
                 + "\n".join(lines) + "\n"
             )
+        self._permissions_file = path
         logger.warning(f"Boards are created private, set their permissions: see {path}")

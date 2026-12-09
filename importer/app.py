@@ -1,6 +1,7 @@
 import argparse
 import logging
 import os
+import sys
 from datetime import datetime
 
 import yandex_tracker_client as tracker_client
@@ -22,7 +23,8 @@ def init_logging(dump_path: str, log_level: str = "INFO") -> str:
     os.makedirs(logs_path, exist_ok=True)
 
     logger = logging.getLogger()
-    logger.setLevel(getattr(logging, log_level.upper()))
+    # ошибки попадают в журнал и в итог при любом уровне
+    logger.setLevel(min(getattr(logging, log_level.upper()), logging.ERROR))
     formatter = logging.Formatter('%(asctime)s - %(process)d - %(name)s - %(levelname)s - %(message)s')
 
     log_path = os.path.join(logs_path, f'import-{datetime.now().strftime("%Y-%m-%d_%H-%M-%S")}.log')
@@ -112,6 +114,8 @@ def main() -> None:
     entity_mapper = EntityMapper(project_path)
     check_priority_mapping(dest_client, entity_mapper)
     data_path = os.path.join(project_path, args.data_dir or "data")
+    if not os.path.isdir(data_path):
+        raise FileNotFoundError(f"data directory not found at {data_path}")
 
     # отчёт — до импортёров: ошибки при их создании тоже попадают в итог запуска
     report = MigrationReport(dest_client, data_path, project_path, settings={"max_workers": args.max_workers})
@@ -142,7 +146,12 @@ def main() -> None:
         succeeded=result == "success",
         log_path=os.path.relpath(log_path, project_path),
         report_written=report.written,
+        boards_permissions=(
+            os.path.relpath(importer.boards_permissions_file, project_path) if importer.boards_permissions_file else None
+        ),
     )
+    if result != "success":
+        sys.exit(1)
 
 
 if __name__ == "__main__":

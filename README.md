@@ -76,6 +76,10 @@ podman run --rm \
 
 ## Требования
 
-* OAuth-токен администратора организации Yandex Tracker с доступами `tracker:read` и `tracker:write` — [как получить](https://yandex.ru/support/tracker/ru/api/access)
+* OAuth-токен администратора организации Yandex Tracker:
+  1. Войдите в Яндекс ID под учётной записью администратора организации.
+  2. Откройте [ссылку](https://oauth.yandex.ru/authorize?response_type=token&client_id=7a02c6a503924911a97221cad2f119aa) и разрешите доступ приложению `yandex-tracker-importer` — на странице будет токен.
+
+  Токен можно выпустить и через собственное приложение с доступами `tracker:read` и `tracker:write` — [как выпустить](https://yandex.ru/support/tracker/ru/api/access)
 * ID организации Яндекс 360 или Яндекс Облака
 * Установленный Docker или Podman

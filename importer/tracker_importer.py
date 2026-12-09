@@ -130,6 +130,11 @@ class TrackerImporter:
         self._trigger_importers = {}
         self._triggers_collector = {}
 
+    @property
+    def boards_permissions_file(self) -> Optional[str]:
+        """Файл со ссылками на закрытые доски, если этот прогон его записал."""
+        return self._board_importer.permissions_file
+
     def do_import(self) -> ImportProgressTracker:
         try:
             self._import_all()

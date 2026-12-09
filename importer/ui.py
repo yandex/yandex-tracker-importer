@@ -1,6 +1,6 @@
 import os
 from dataclasses import dataclass
-from typing import Dict
+from typing import Dict, Optional
 
 from tqdm import tqdm
 
@@ -159,9 +159,10 @@ def print_summary(
     succeeded: bool,
     log_path: str,
     report_written: bool = True,
+    boards_permissions: Optional[str] = None,
 ) -> None:
-    """Печатает счётчики объектов, сопоставления по названию, сведения о журнале, исход запуска и ссылку
-    на форму обратной связи."""
+    """Печатает счётчики объектов, сопоставления по названию, сведения о журнале и доступе к доскам, исход
+    запуска и ссылку на форму обратной связи."""
     rows = [(KINDS.get(kind, kind), values) for kind, values in counts.items() if any(values.values())]
     width = max([len("Объекты")] + [len(title) for title, _ in rows])
     column = max(len(title) for title in SUMMARY_COLUMNS)
@@ -186,6 +187,8 @@ def print_summary(
         print("\n".join(matched))
     print(f"\nОшибок импорта: {errors}")
     print(f"Журнал: {log_path}")
+    if boards_permissions:
+        print(f"Ссылки на доски для настройки доступа — в файле {boards_permissions}")
     if not report_written:
         print("⚠️  Комментарий с итогом не записан в служебный проект, подробности — в журнале")
     print(rule)
