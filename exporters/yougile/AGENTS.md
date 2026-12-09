@@ -15,9 +15,10 @@ YouGile API  →  yougile_exporter (этот проект)  →  data/*.yaml  �
 
 ## Что спросить у пользователя
 
-1. **Ключ API компании YouGile** — см. «Получение ключа API». Вместо ключа можно взять
-   логин, пароль и точное название компании: экспорт возьмёт существующий ключ компании.
-   Если у компании нет ключа, выпусти его.
+Спрашивай по шагам: пункт 1 — в начале, пункты 2–3 — на шаге 1, пункт 4 — на шаге 3,
+пункт 5 — на шаге импорта.
+
+1. **Логин и пароль YouGile** — для ключа API, см. «Получение ключа API».
 2. **Какие проекты переносить** — можешь помочь выбрать (см. «Шаг 1»).
 3. **Префикс номеров задач** каждого проекта (`MKT` для задач `MKT-12`) — API его не
    отдаёт; предложи по задачам проекта (см. «Шаг 1») и подтверди у пользователя.
@@ -26,33 +27,96 @@ YouGile API  →  yougile_exporter (этот проект)  →  data/*.yaml  �
 5. **Ключи очередей** в Трекере, если префикс не из заглавных латинских букв или ключ в
    Трекере уже занят: они задаются на шаге импорта в `mapping/queues.cfg`.
 
-> Ключ API и пароль — секреты: не выводи их в логи, не коммить в репозиторий. Ключ,
-> выпущенный для миграции, предложи удалить после неё. Ключ, найденный по логину и паролю,
-> может использоваться другими интеграциями компании.
+> Ключ API и пароль — секреты: не выводи их в логи и сообщения пользователю. Ключ,
+> выпущенный для миграции, порекомендуй удалить после неё.
+
+## Рабочий каталог
+
+Создай рабочий каталог вне каталога экспортёра и выполняй команды экспорта из него. В нём
+будут `configs/` с настройками и результаты экспорта: `data/`, `logs/`, `state/`. Если
+выгрузку уже импортировали в рабочую организацию, продолжай в её каталоге: новый не создавай.
+Для нового рабочего каталога скопируй `configs/` из прежнего и поправь в нём `projects.cfg`;
+новый ключ не выпускай. Начинай каждую команду экспорта с `cd "<рабочий каталог>" &&`.
+`<каталог экспортёра>` ниже — абсолютный путь к каталогу этого файла.
 
 ## Получение ключа API
 
-Ключ выпускается запросом к API YouGile по логину и паролю пользователя компании:
+### Предпочтительный способ: ключ выпускаешь ты
 
-```bash
-# 1. ID компании — поле id нужной компании в ответе
-curl -X POST https://ru.yougile.com/api-v2/auth/companies \
-  -H 'Content-Type: application/json' -d '{"login": "<логин>", "password": "<пароль>"}'
-# 2. ключ — поле key в ответе; его записать в configs/token.cfg
-curl -X POST https://ru.yougile.com/api-v2/auth/keys \
-  -H 'Content-Type: application/json' \
-  -d '{"login": "<логин>", "password": "<пароль>", "companyId": "<id компании>"}'
-```
+Если `configs/token.cfg` в рабочем каталоге уже есть, ключ не выпускай и пароль не спрашивай.
+
+До просьбы о пароле проверь `python3 --version`: команды ниже используют `python3`. Если его
+нет, используй запасной способ 1. Иначе предложи пользователю только этот способ, например:
+
+> Для выгрузки нужен ключ API YouGile. Я выпущу его сам: пришлите логин и пароль YouGile.
+> Пароль нужен только для выпуска ключа, в файлы выгрузки он не попадает.
+
+Команды выполняй из рабочего каталога:
+- логин, пароль и id компании подставь в одинарные кавычки, `'` внутри замени на `'\''`;
+- остальное в командах не меняй, кроме `cd "<рабочий каталог>" &&` в начале: тело запроса
+  собирает `json.dumps`, ключ пишется в `configs/token.cfg` без вывода;
+- пароль в файлы не записывай.
+
+1. Компании пользователя — поля `id` и `name` в `content` ответа:
+
+   ```bash
+   python3 -c 'import json, sys; print(json.dumps({"login": sys.argv[1], "password": sys.argv[2]}))' \
+       '<логин>' '<пароль>' \
+     | curl -sS -X POST https://ru.yougile.com/api-v2/auth/companies -H 'Content-Type: application/json' -d @-
+   ```
+
+   Если запрос вернул ошибку, покажи пользователю её текст и попроси проверить логин и
+   пароль. Если компания одна, бери её. Если их несколько, покажи пользователю названия и
+   спроси, какую переносить.
+
+2. Ключ — в `configs/token.cfg`:
+
+   ```bash
+   mkdir -p configs
+   python3 -c 'import json, sys; print(json.dumps({"login": sys.argv[1], "password": sys.argv[2], "companyId": sys.argv[3]}))' \
+       '<логин>' '<пароль>' '<id компании>' \
+     | curl -sS -X POST https://ru.yougile.com/api-v2/auth/keys -H 'Content-Type: application/json' -d @- \
+     | python3 -c 'import json, sys; reply = json.load(sys.stdin); print(reply["key"]) if "key" in reply else sys.exit("no key in the response: %s" % reply)' \
+     > configs/token.cfg
+   ```
+
+   Если команда завершилась ошибкой, `configs/token.cfg` пуст. В тексте ошибки — ответ YouGile
+   или, при сбое сети, ошибка `curl`: при сбое сети повтори запрос. Если YouGile отказал в
+   выпуске ключа, используй запасной способ 2.
+
+### Запасные способы
+
+Приоритет у них ниже предпочтительного.
+
+1. **Пользователь выпускает ключ сам** — если он не готов передать пароль. Дай ему шаги 1–2
+   из [`README.md`](README.md), раздел «Как получить ключ API», и попроси прислать значение
+   `key`. Запиши его в `configs/token.cfg`.
+2. **Существующий ключ компании** — если YouGile отказал в выпуске ключа на шаге 2. Возьми
+   действующий ключ запросом `/auth/keys/get` с тем же телом:
+
+   ```bash
+   python3 -c 'import json, sys; print(json.dumps({"login": sys.argv[1], "password": sys.argv[2], "companyId": sys.argv[3]}))' \
+       '<логин>' '<пароль>' '<id компании>' \
+     | curl -sS -X POST https://ru.yougile.com/api-v2/auth/keys/get -H 'Content-Type: application/json' -d @- \
+     | python3 -c 'import json, sys; reply = json.load(sys.stdin); keys = [item["key"] for item in reply if not item.get("deleted")] if isinstance(reply, list) else []; print(keys[0]) if keys else sys.exit("no active key" if isinstance(reply, list) else "no key in the response: %s" % reply)' \
+     > configs/token.cfg
+   ```
+
+   Если действующего ключа нет, покажи пользователю ответ YouGile из шага 2. Приоритет у
+   этого способа самый низкий: ключ могут использовать другие интеграции компании. Не удаляй
+   его и не рекомендуй удалять.
 
 ---
 
 ## Шаг 1. Discovery — помоги выбрать проекты и префиксы
 
+Запросы выполняй из рабочего каталога:
+
 ```bash
-curl -H "Authorization: Bearer <ключ>" "https://ru.yougile.com/api-v2/projects?limit=1000&offset=0"
-curl -H "Authorization: Bearer <ключ>" "https://ru.yougile.com/api-v2/boards?projectId=<id проекта>&limit=1000&offset=0"
-curl -H "Authorization: Bearer <ключ>" "https://ru.yougile.com/api-v2/columns?boardId=<id доски>&limit=1000&offset=0"
-curl -H "Authorization: Bearer <ключ>" "https://ru.yougile.com/api-v2/task-list?columnId=<id колонки>&limit=1000&offset=0"
+curl -H "Authorization: Bearer $(head -n 1 configs/token.cfg)" "https://ru.yougile.com/api-v2/projects?limit=1000&offset=0"
+curl -H "Authorization: Bearer $(head -n 1 configs/token.cfg)" "https://ru.yougile.com/api-v2/boards?projectId=<id проекта>&limit=1000&offset=0"
+curl -H "Authorization: Bearer $(head -n 1 configs/token.cfg)" "https://ru.yougile.com/api-v2/columns?boardId=<id доски>&limit=1000&offset=0"
+curl -H "Authorization: Bearer $(head -n 1 configs/token.cfg)" "https://ru.yougile.com/api-v2/task-list?columnId=<id колонки>&limit=1000&offset=0"
 ```
 
 Ответ — `content` и `paging`; пока `paging.next` равно `true`, запрашивай следующую
@@ -66,27 +130,50 @@ curl -H "Authorization: Bearer <ключ>" "https://ru.yougile.com/api-v2/task-l
 проекта. Предложи строки `<префикс>:<название проекта>`; название указывается точно, как
 в YouGile.
 
-## Шаг 2. Собери образ
+## Шаг 2. Подготовь запуск
+
+Если Docker или Podman работает (`docker info`, `podman info`), собери образ:
 
 ```bash
-docker build -t yougile-exporter:latest .    # либо podman build …
+docker build -t yougile-exporter:latest "<каталог экспортёра>"    # либо podman build …
+```
+
+Если контейнера нет или образ не собрался, нужен Python 3.12 или новее: проверь
+`python3 --version`. Если `python3` старше, а есть `python3.12` или новее, используй его в
+команде `-m venv`. Если нет ни контейнера, ни Python 3.12+, попроси пользователя установить
+Docker или Python 3.12+. Окружение создай один раз вне рабочих каталогов; после обновления
+экспортёра повтори `pip install`:
+
+```bash
+python3 -m venv ~/.venvs/yougile-exporter
+~/.venvs/yougile-exporter/bin/pip install -r "<каталог экспортёра>/requirements.txt"
 ```
 
 ## Шаг 3. Подготовь `configs/` и запусти
 
-Запускай из отдельного рабочего каталога: экспорт читает `configs/` и пишет `data/`,
-`logs/` и `state/` в текущий каталог.
+Запускай из рабочего каталога. Спроси часовой пояс компании (пункт 4). Запиши в
+`configs/projects.cfg` строки из шага 1 — для первого прогона один проект, см. «Совет» ниже, —
+в `configs/timezone.cfg` — названный часовой пояс; если пользователь его не знает, файл не
+создавай.
 
 ```
 configs/
-├── token.cfg      # ключ API компании YouGile (или login.cfg, password.cfg, company.cfg)
+├── token.cfg      # ключ API компании YouGile
 ├── projects.cfg   # <префикс>:<название проекта>, по строке на проект
 └── timezone.cfg   # необязательный: часовой пояс, например Europe/Moscow
 ```
 
+Если собран образ:
+
 ```bash
 docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)":/work -w /work yougile-exporter:latest
 # либо: podman run --rm --userns=keep-id -v "$(pwd)":/work -w /work yougile-exporter:latest
+```
+
+Если создано окружение Python:
+
+```bash
+PYTHONPATH="<каталог экспортёра>" ~/.venvs/yougile-exporter/bin/python -m exporter
 ```
 
 Повторный запуск в тот же каталог обновляет выгрузку: `projects.cfg` каждый раз перечисляет
@@ -107,9 +194,14 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)":/work -w /work yougile-ex
   перечисленные перед этим сообщением, и запусти снова. Полный список проверок — в
   [`README.md`](README.md);
 - **код 1 и «The export is incomplete»** — часть данных не выгрузилась, список выведен
-  перед сообщением, подробности — в `logs/export-<дата>.log`. Запусти экспорт снова.
-  Если после повтора список тот же (например, недоступный пользователь или файл с отказом
-  в доступе), покажи его пользователю: он решает, импортировать ли выгрузку без этих данных;
+  перед сообщением, подробности — в `logs/export-<дата>.log`:
+  - строки `… is not exported: another task of the queue has the same key` — у двух
+    проектов YouGile один префикс, задача из строки не выгружена, повтор экспорта её не
+    выгрузит. Не переходи к импорту: предложи пользователю сменить префикс одного из
+    проектов в YouGile и выгрузи заново;
+  - остальные строки — запусти экспорт снова. Если после повтора строки остались (например,
+    недоступный пользователь или файл с отказом в доступе), покажи их пользователю: он
+    решает, импортировать ли выгрузку без этих данных;
 - **код 1 с трассировкой** — сбой вне проверок (например, нет места на диске): устрани
   причину и запусти снова;
 - **сводка префиксов** вида `YouGile project 'X' → queue MKT; task keys in its columns:
@@ -122,11 +214,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)":/work -w /work yougile-ex
 - **`exported earlier as … gets the key …`** — задача оказалась в другой очереди
   (перенесена в YouGile в другой проект сама или вместе с родителем) и получила ключ новой
   очереди; задача под прежним ключом остаётся в Трекере.
-  Покажи такие задачи пользователю;
-- **`is not exported: another task of the queue has the same key`** — у двух проектов
-  YouGile один префикс, такая задача не выгружена. Код завершения при этом 0: проверяй
-  вывод и журнал. Не переходи к импорту: предложи пользователю сменить префикс одного из
-  проектов в YouGile и выгрузи заново.
+  Покажи такие задачи пользователю.
 
 Файлы:
 - `data/queues/<KEY>/queue.yaml` — очередь, статусы, воркфлоу, локальные поля;
@@ -207,4 +295,3 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)":/work -w /work yougile-ex
 
 - Не выполняй разрушительных операций; экспортер работает только на чтение YouGile.
 - Всегда проверяй результат на одном проекте до массового прогона.
-- Ключ API и пароль не сохраняй в репозиторий.

@@ -97,7 +97,7 @@ def main() -> None:
     except ExportIncompleteError as e:
         _report_errors(
             e.errors,
-            "The export is incomplete: see logs/export-<date>.log and run the export again",
+            "The export is incomplete: fix the problems above or run the export again, see logs/export-<date>.log",
         )
         sys.exit(1)
     except YouGileAPIException as e:

@@ -62,20 +62,19 @@ class YouGileDumper:
         task_keys = {}
         renumbered = []
         boards = []
+        duplicates = []
         for project, prefix in projects:
             self.project_dumper.dump_project(project, prefix, self.dump_path)
 
             allocation = allocate_keys(
                 tasks_by_project[project["id"]], prefix, self._used_numbers[prefix.casefold()], self.state.history
             )
-            for task in allocation.duplicates:
-                message = (
-                    f"Task {task.get('idTaskProject')}, id {task['id']}, of the YouGile project '{project['title']}' "
-                    "is not exported: another task of the queue has the same key. Task keys must be unique: "
-                    "change the prefix of one of the projects in YouGile settings, YouGile renumbers its tasks"
-                )
-                log.error(message)
-                tqdm.write(message)
+            duplicates.extend(
+                f"Task {task.get('idTaskProject')}, id {task['id']}, of the YouGile project '{project['title']}' "
+                "is not exported: another task of the queue has the same key. Task keys must be unique: "
+                "change the prefix of one of the projects in YouGile settings, YouGile renumbers its tasks"
+                for task in allocation.duplicates
+            )
             task_keys.update(allocation.keys)
             renumbered.extend(allocation.renumbered)
             tasks_to_dump.extend(task for task in tasks_by_project[project["id"]] if task["id"] in allocation.keys)
@@ -100,7 +99,7 @@ class YouGileDumper:
         dump_to_yaml([YOUGILE_KEY_FIELD], os.path.join(self.dump_path, "global_fields.yaml"))
         self._write_renumbered_report(renumbered)
 
-        problems = list(self.task_dumper.failed) + [
+        problems = duplicates + list(self.task_dumper.failed) + [
             f"User {user_id} is not available: objects of the user may be dumped without the author"
             for user_id in self.user_cache.unavailable_users
         ]
