@@ -724,11 +724,11 @@ class CardDumper(BaseDumper):
         return latest_tracker_datetime(dates)
 
     def _prepare_assignee(self, card: Dict[str, Any]) -> Optional[str]:
-        # Kaiten members carry a ``type`` (2 == responsible/assignee, 1 == member).
+        """The responsible member (``type == 2``); a card without one has no assignee."""
         for member in card.get("members", []):
             if member.get("type") == 2:
                 return self._prepare_user(member)
-        return self._prepare_user(card.get("owner") or self._fetcher.resolve_user(card.get("owner_id")))
+        return None
 
     def _prepare_members(self, card: Dict[str, Any]) -> List[str]:
         # Everyone except the responsible (``type == 2``, exported as ``assignee``).
