@@ -2,14 +2,14 @@
 
 Ты помогаешь пользователю перенести доски **Trello** в **Yandex Tracker**. Этот
 инструмент выгружает доски и карточки Trello в YAML, совместимый с универсальным
-импортером в Yandex Tracker (`trackin`). Полный конвейер:
+импортёром [`yandex-tracker-importer`](https://github.com/yandex/yandex-tracker-importer). Полный конвейер:
 
 ```
-Trello API  →  trello exporter (этот проект)  →  data/*.yaml  →  trackin  →  Yandex Tracker
+Trello API  →  trello exporter (этот проект)  →  data/*.yaml  →  yandex-tracker-importer  →  Yandex Tracker
 ```
 
 Экспортер **только читает** Trello и пишет файлы — ничего в Trello и Трекере не меняет.
-Заливкой в Трекер занимается отдельный импортёр `trackin`.
+Заливкой в Трекер занимается отдельный импортёр `yandex-tracker-importer`.
 
 ---
 
@@ -82,9 +82,9 @@ docker run --rm -v "$(pwd)":/work -w /work trello-exporter:latest
 Открой пару `issue.yaml` и убедись, что `summary`/`status`/`tags`/`comments`
 выглядят осмысленно.
 
-## Шаг 5. Импорт в Tracker (через `trackin`)
+## Шаг 5. Импорт в Tracker (через `yandex-tracker-importer`)
 
-Готовые `data/` заливает импортёр `trackin`. Ключевой ручной шаг —
+Готовые `data/` заливает импортёр `yandex-tracker-importer`. Ключевой ручной шаг —
 **сопоставление пользователей**: Trello отдаёт людей по **полному имени**
 (`fullName`), при импорте их надо смапить на логины Трекера в `mapping/users.cfg` —
 в том числе владельца токена: он становится автором там, где автор в Trello неизвестен.

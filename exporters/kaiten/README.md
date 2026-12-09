@@ -1,8 +1,8 @@
 # Экспортер из Kaiten в формат для универсального импортера в Yandex Tracker
 
-Инструмент выгружает доски и карточки Kaiten в YAML-формат, совместимый с
-универсальным импортером в Yandex Tracker. Описание форматов выходных файлов
-см. в документации импортёра.
+Инструмент выгружает доски и карточки Kaiten в YAML-формат импортёра
+[yandex-tracker-importer](https://github.com/yandex/yandex-tracker-importer). Описание форматов
+выходных файлов см. в [документации импортёра](https://github.com/yandex/yandex-tracker-importer/tree/main/docs).
 
 > **ИИ-агентам:** пошаговый runbook по проведению миграции — в [`AGENTS.md`](AGENTS.md).
 

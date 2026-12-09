@@ -2,14 +2,15 @@
 
 Ты помогаешь пользователю перенести доски **Kaiten** в **Yandex Tracker**. Этот
 инструмент (`kaiten_exporter`) выгружает доски и карточки Kaiten в YAML,
-совместимый с универсальным импортёром `trackin`. Полный конвейер:
+совместимый с универсальным импортёром
+[`yandex-tracker-importer`](https://github.com/yandex/yandex-tracker-importer). Полный конвейер:
 
 ```
-Kaiten API  →  kaiten_exporter (этот проект)  →  data/*.yaml  →  trackin  →  Yandex Tracker
+Kaiten API  →  kaiten_exporter (этот проект)  →  data/*.yaml  →  yandex-tracker-importer  →  Yandex Tracker
 ```
 
 Экспортер **только читает** Kaiten и пишет файлы — ничего не меняет ни в Kaiten,
-ни в Трекере. Заливкой в Трекер занимается отдельный импортёр `trackin`.
+ни в Трекере. Заливкой в Трекер занимается отдельный импортёр `yandex-tracker-importer`.
 
 ---
 
@@ -77,9 +78,9 @@ docker run --rm -v "$(pwd)":/work -w /work kaiten-exporter:latest
 совпадает с размером в Kaiten, не скачивается заново. Повторный запуск верен, пока состав
 карточек на досках не менялся: номера задач зависят от него.
 
-## Шаг 5. Импорт в Tracker (через `trackin`)
+## Шаг 5. Импорт в Tracker (через `yandex-tracker-importer`)
 
-Готовые `data/` заливает импортёр `trackin` (отдельный проект). Ему нужны файлы
+Готовые `data/` заливает импортёр `yandex-tracker-importer` (отдельный проект). Ему нужны файлы
 сопоставлений в `mapping/`:
 
 - `users.cfg` — e-mail Kaiten → логин Трекера для каждого пользователя, который
@@ -93,7 +94,7 @@ docker run --rm -v "$(pwd)":/work -w /work kaiten-exporter:latest
 
 Формат строки — `<ключ в выгрузке>:<ключ в Трекере>`. Строка нужна только для
 ключа, который в Трекере другой; сами файлы обязательны. Дальнейшие детали — в
-документации `trackin`.
+[AGENTS.md импортёра](https://github.com/yandex/yandex-tracker-importer/blob/main/AGENTS.md).
 
 ---
 
