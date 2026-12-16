@@ -564,6 +564,8 @@ class QueueImporter(GetOrCreateImporter):
         """
         Добавить разрешения к очереди, сохранив существующие.
         Снять группу «Все сотрудники» с типов прав, на которых её нет в выгрузке, чтобы избежать общего доступа при первичном импорте очереди.
+        Учётная запись импорта добавляется в `create` и `write` первым запросом, вместе со снятием группы, если оно есть:
+        без этих прав снятие группы закрывает ей задачи очереди, если её нет в правах из выгрузки.
         Запрет доступа откладывается до конца импорта — см. `update_deny_permissions`.
         """
         incoming_permissions = queue_data.get("permissions")
@@ -598,6 +600,7 @@ class QueueImporter(GetOrCreateImporter):
             for permission_type, removal in removals.items():
                 permissions_changes[permission_type]["groups"].update(removal["groups"])
             removals, granted = {}, {}
+        self._add_import_account_to_queue(removals or permissions_changes, queue_obj.key)
         permissions_changes = clean_empty(permissions_changes)
 
         queue = self._client.queues[queue_obj.key]
@@ -611,6 +614,21 @@ class QueueImporter(GetOrCreateImporter):
                 logger.exception(f"Error updating permissions for queue {queue_obj.key} ({stage}) with data: {changes}")
                 return
         logger.info(f"Successfully updated permissions for queue {queue_obj.key}")
+
+    def _add_import_account_to_queue(self, changes: Dict[str, Any], queue_key: str) -> None:
+        """Добавляет учётную запись импорта в `create` и `write` изменений прав очереди."""
+        try:
+            login = self._get_myself().login
+        except Exception:
+            logger.exception(
+                f"Error adding the import account to create and write of queue {queue_key}: if issues of the queue are "
+                "denied to it, add the import account to create and write of the queue manually"
+            )
+            return
+        for permission_type in ("create", "write"):
+            users = changes.setdefault(permission_type, {}).setdefault("users", {}).setdefault("add", [])
+            if login not in users:
+                users.append(login)
 
     def lift_deny(self, queue_key: str) -> None:
         """Снимает с очереди субъекты запрета из выгрузки, через которые запрет действует на
