@@ -12,6 +12,9 @@ Bitrix24 REST API  →  bitrix_exporter (этот проект)  →  data/*.yam
 Экспортер **только читает** Bitrix24 и пишет файлы — ничего не меняет ни в Bitrix24, ни в Трекере. Заливкой в
 Трекер занимается отдельный импортёр `yandex-tracker-importer`.
 
+До «Что спросить у пользователя» прочитай раздел «Как вести перенос» в
+[AGENTS.md импортёра](https://github.com/yandex/yandex-tracker-importer/blob/main/AGENTS.md).
+
 ---
 
 ## Что спросить у пользователя
@@ -44,6 +47,9 @@ curl "<вебхук>tasks.task.list.json?filter[GROUP_ID]=<id группы>&sele
 ```bash
 docker build -t bitrix-exporter:latest .    # либо podman build …
 ```
+
+Docker и Podman недоступны — на шаге 3 вместо `docker run` запусти экспорт в окружении Python: см.
+«Запуск» в [AGENTS.md импортёра](https://github.com/yandex/yandex-tracker-importer/blob/main/AGENTS.md).
 
 ## Шаг 3. Подготовь `configs/` и запусти
 

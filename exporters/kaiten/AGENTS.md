@@ -12,6 +12,9 @@ Kaiten API  →  kaiten_exporter (этот проект)  →  data/*.yaml  → 
 Экспортер **только читает** Kaiten и пишет файлы — ничего не меняет ни в Kaiten,
 ни в Трекере. Заливкой в Трекер занимается отдельный импортёр `yandex-tracker-importer`.
 
+До «Что спросить у пользователя» прочитай раздел «Как вести перенос» в
+[AGENTS.md импортёра](https://github.com/yandex/yandex-tracker-importer/blob/main/AGENTS.md).
+
 ---
 
 ## Что спросить у пользователя
@@ -45,6 +48,9 @@ curl -H "Authorization: Bearer <token>" https://<домен>.kaiten.ru/api/v1/sp
 ```bash
 docker build -t kaiten-exporter:latest .    # либо podman build …
 ```
+
+Docker и Podman недоступны — на шаге 3 вместо `docker run` запусти экспорт в окружении Python: см.
+«Запуск» в [AGENTS.md импортёра](https://github.com/yandex/yandex-tracker-importer/blob/main/AGENTS.md).
 
 ## Шаг 3. Подготовь `configs/` и запусти
 

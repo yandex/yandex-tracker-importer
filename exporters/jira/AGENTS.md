@@ -10,6 +10,7 @@ Jira REST API  →  jira-exporter (этот проект)  →  data/*.yaml  →
 
 Экспортер **только читает** Jira и пишет файлы. Перенос в Трекер выполняет импортер — его пошаговая инструкция:
 [AGENTS.md импортера](https://github.com/yandex/yandex-tracker-importer/blob/main/AGENTS.md).
+До «Что спросить у пользователя» прочитай в ней раздел «Как вести перенос».
 
 ---
 
@@ -44,6 +45,9 @@ curl -H "Authorization: Bearer <token>" "<адрес>/rest/api/2/project"
 ```bash
 docker build -t jira-exporter:latest .    # либо podman build …
 ```
+
+Docker и Podman недоступны — на шаге 3 вместо `docker run` запусти экспорт в окружении Python: см.
+«Запуск» в [AGENTS.md импортёра](https://github.com/yandex/yandex-tracker-importer/blob/main/AGENTS.md).
 
 ## Шаг 3. Подготовь `configs/` и запусти
 

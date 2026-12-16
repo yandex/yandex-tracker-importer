@@ -10,6 +10,7 @@ YouTrack REST API  →  youtrack-exporter (этот проект)  →  data/*.y
 
 Экспортер **только читает** YouTrack и пишет файлы. Заливкой в Трекер занимается импортер — его runbook:
 [AGENTS.md импортера](https://github.com/yandex/yandex-tracker-importer/blob/main/AGENTS.md).
+До «Что спросить у пользователя» прочитай в нём раздел «Как вести перенос».
 
 ---
 
@@ -43,6 +44,9 @@ curl -H "Authorization: Bearer <token>" \
 ```bash
 docker build -t youtrack-exporter:latest .    # либо podman build …
 ```
+
+Docker и Podman недоступны — на шаге 3 вместо `docker run` запусти экспорт в окружении Python: см.
+«Запуск» в [AGENTS.md импортёра](https://github.com/yandex/yandex-tracker-importer/blob/main/AGENTS.md).
 
 ## Шаг 3. Подготовь `configs/` и запусти
 

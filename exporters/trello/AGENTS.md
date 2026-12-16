@@ -11,6 +11,9 @@ Trello API  →  trello exporter (этот проект)  →  data/*.yaml  → 
 Экспортер **только читает** Trello и пишет файлы — ничего в Trello и Трекере не меняет.
 Заливкой в Трекер занимается отдельный импортёр `yandex-tracker-importer`.
 
+До «Что спросить у пользователя» прочитай раздел «Как вести перенос» в
+[AGENTS.md импортёра](https://github.com/yandex/yandex-tracker-importer/blob/main/AGENTS.md).
+
 ---
 
 ## Что спросить у пользователя
@@ -52,6 +55,9 @@ curl -H 'Authorization: OAuth oauth_consumer_key="<API_KEY>", oauth_token="<TOKE
 ```bash
 docker build -t trello-exporter:latest .    # либо podman build …
 ```
+
+Docker и Podman недоступны — на шаге 3 вместо `docker run` запусти экспорт в окружении Python: см.
+«Запуск» в [AGENTS.md импортёра](https://github.com/yandex/yandex-tracker-importer/blob/main/AGENTS.md).
 
 ## Шаг 3. Подготовь `configs/` и запусти
 

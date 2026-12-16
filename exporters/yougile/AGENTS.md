@@ -11,6 +11,9 @@ YouGile API  →  yougile_exporter (этот проект)  →  data/*.yaml  �
 Экспортер **только читает** YouGile и пишет файлы — ничего не меняет ни в YouGile,
 ни в Трекере. Заливкой в Трекер занимается отдельный импортёр `yandex-tracker-importer`.
 
+До «Что спросить у пользователя» прочитай раздел «Как вести перенос» в
+[AGENTS.md импортёра](https://github.com/yandex/yandex-tracker-importer/blob/main/AGENTS.md).
+
 ---
 
 ## Что спросить у пользователя

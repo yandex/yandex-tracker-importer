@@ -10,6 +10,7 @@ WEEEK API  →  weeek-exporter (этот проект)  →  data/*.yaml  →  y
 
 Экспортер **только читает** WEEEK и пишет файлы. Заливкой в Трекер занимается импортер — его runbook:
 [AGENTS.md импортера](https://github.com/yandex/yandex-tracker-importer/blob/main/AGENTS.md).
+До «Что спросить у пользователя» прочитай в нём раздел «Как вести перенос».
 
 ---
 
@@ -39,6 +40,9 @@ curl -H "Authorization: Bearer <token>" https://api.weeek.net/public/v1/tm/proje
 ```bash
 docker build -t weeek-exporter:latest .    # либо podman build …
 ```
+
+Docker и Podman недоступны — на шаге 3 вместо `docker run` запусти экспорт в окружении Python: см.
+«Запуск» в [AGENTS.md импортёра](https://github.com/yandex/yandex-tracker-importer/blob/main/AGENTS.md).
 
 ## Шаг 3. Подготовь `configs/` и запусти
 
