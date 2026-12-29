@@ -56,9 +56,18 @@ class KaitenDumper:
     def failed_files(self) -> List[Tuple[str, str, str]]:
         return self._card_dumper.failed_files
 
+    @property
+    def failed_requests(self) -> List[Tuple[str, str, str]]:
+        """Requests of card data that failed: issue key of the card, endpoint, error."""
+        return [
+            (self._key_by_card_id.get(card_id, f"card {card_id}"), endpoint, error)
+            for card_id, endpoint, error in self._fetcher.failed_requests
+        ]
+
     def dump(self) -> Iterator[BoardDumpResult]:
         self._boards = []
         self._card_dumper.failed_files.clear()
+        self._fetcher.failed_requests.clear()
         # boards and their cards are loaded and numbered first: a relation may lead to a card of
         # another board; a board that fails here is left out of the numbering and its relations
         loaded: Dict[str, Any] = {}

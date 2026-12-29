@@ -81,7 +81,7 @@ def main() -> None:
     for result in tqdm(dumper.dump(), total=len(boards_mapper), desc="Boards"):
         result.log()
         results.append(result)
-    summary = build_summary(results, dumper.failed_files)
+    summary = build_summary(results, dumper.failed_files, dumper.failed_requests)
     if summary:
         message = "Export finished with errors:\n" + "\n".join(summary)
         logger.error(message)

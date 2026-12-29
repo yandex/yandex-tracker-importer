@@ -95,8 +95,12 @@ class BoardDumpError(DumpResult):
         logger.error(f"Board {self.board_id} dump failed: {self.error}")
 
 
-def build_summary(results: Iterable[BoardDumpResult], failed_files: Iterable[Tuple[str, str, str]]) -> List[str]:
-    """Boards, cards and files that are not exported, one per line."""
+def build_summary(
+    results: Iterable[BoardDumpResult],
+    failed_files: Iterable[Tuple[str, str, str]],
+    failed_requests: Iterable[Tuple[str, str, str]],
+) -> List[str]:
+    """Boards, cards, requests of card data and files that failed, one per line."""
     lines = []
     for result in results:
         if isinstance(result, BoardDumpError):
@@ -104,6 +108,8 @@ def build_summary(results: Iterable[BoardDumpResult], failed_files: Iterable[Tup
         else:
             for error in result.card_errors:
                 lines.append(f"Board {result.board_id}, card {error.card_id}: {error.error}")
+    for issue_key, endpoint, error in sorted(failed_requests):
+        lines.append(f"{issue_key}, request {endpoint}: {error}")
     for issue_key, file_name, error in sorted(failed_files):
         lines.append(f"{issue_key}, file {file_name}: {error}")
     return lines

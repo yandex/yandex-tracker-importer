@@ -3,7 +3,7 @@ import logging
 import os
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
 import requests
@@ -17,7 +17,7 @@ class KaitenDataFetcher:
     """Reads boards, cards and their sub-resources from the Kaiten REST API.
 
     Kaiten has no batch endpoint (unlike Trello), so per-card sub-resources
-    (comments, files, checklists, time logs) are fetched with individual requests
+    (children, blockers, comments, files, checklists, time logs) are fetched with individual requests
     parallelised over a thread pool. A company-wide user map is preloaded once so
     that entities that only carry a ``*_id`` (comment author, checklist responsible,
     time-log user) can be resolved to a display name/email.
@@ -37,6 +37,8 @@ class KaitenDataFetcher:
         self._iterations_by_space: Dict[str, List[Dict[str, Any]]] = {}
         self._current_user: Optional[Dict[str, Any]] = None
         self._timeline_timezone = "UTC"
+        # requests of card data that failed: card id, endpoint, error
+        self.failed_requests: List[Tuple[Any, str, str]] = []
 
     # -- shared reference data ------------------------------------------------
 
@@ -227,17 +229,23 @@ class KaitenDataFetcher:
     # -- cards ----------------------------------------------------------------
 
     def list_cards(self, board_id: str) -> List[Dict[str, Any]]:
-        """Cards of a board as the list returns them, with `blockers` of blocked cards: enough to
-        number cards and resolve their relations before the full cards are fetched."""
+        """Cards of a board as the list returns them, with `blockers` of blocked cards and `children_ids`:
+        enough to number cards and resolve their relations before the full cards are fetched."""
         try:
             # the list holds archived cards too; deleted cards are not returned
             cards = self._client.get_paginated("/cards", params={"board_id": board_id}) or []
             blocked = [card for card in cards if card.get("blocked")]
             with ThreadPoolExecutor(max_workers=self._max_workers) as executor:
-                blockers = executor.map(lambda card: self._safe_get(f"/cards/{card['id']}/blockers"), blocked)
+                blockers = executor.map(lambda card: self._safe_get(card["id"], "/blockers"), blocked)
+                # the list holds at most 100 children of a card or none: children of every card are requested
+                children = executor.map(lambda card: self._safe_get_paginated(card["id"], "/children"), cards)
                 for card, card_blockers in zip(blocked, blockers):
                     # without an answer the active blockers embedded in the list are kept
                     card["blockers"] = card_blockers if card_blockers is not None else card.get("blockers") or []
+                for card, card_children in zip(cards, children):
+                    # the answer is added to the children embedded in the list; without an answer they are kept
+                    answered = [child["id"] for child in card_children or []]
+                    card["children_ids"] = list(dict.fromkeys((card.get("children_ids") or []) + answered))
             return cards
         except Exception:
             logger.exception(f"Failed to fetch cards for board {board_id}")
@@ -257,19 +265,41 @@ class KaitenDataFetcher:
         card_id = card["id"]
 
         # The list endpoint returns a trimmed card (no description/tags/properties);
-        # the full card carries those plus embedded ``files`` and ``checklists``
-        # (checklists have no standalone GET endpoint, so we request them inline).
-        full_card = self._safe_get(f"/cards/{card_id}", params={"additional_card_fields": "checklists"}) or {}
+        # the full card carries those and ``files``; its ``checklists`` are a fallback of `_fetch_checklists`.
+        full_card = self._safe_get(card_id, params={"additional_card_fields": "checklists"}) or {}
         # relations come from the list: issue numbers and related cards are resolved from it
         card = {**card, **full_card, "blockers": card.get("blockers") or [], "children_ids": card.get("children_ids") or []}
 
-        card["comments"] = self._enrich_comments(self._safe_get(f"/cards/{card_id}/comments") or [])
-        card["time_logs"] = self._enrich_time_logs(self._safe_get(f"/cards/{card_id}/time-logs") or [])
+        card["comments"] = self._enrich_comments(self._safe_get(card_id, "/comments") or [])
+        card["time_logs"] = self._enrich_time_logs(self._safe_get(card_id, "/time-logs") or [])
         if card.get("files") is None:
-            card["files"] = self._safe_get(f"/cards/{card_id}/files") or []
-        card["checklists"] = self._enrich_checklists(card.get("checklists") or [])
+            card["files"] = self._safe_get(card_id, "/files") or []
+        card["checklists"] = self._enrich_checklists(self._fetch_checklists(card_id, card.get("checklists") or []))
         card["board_id"] = board_id
         return card
+
+    def _fetch_checklists(self, card_id: Any, embedded: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Checklists of a card with their items: the full card holds at most 100 checklists. Without an answer
+        the checklists embedded in the card are kept; without an answer for a checklist, its embedded items."""
+        endpoint = f"/cards/{card_id}/checklists"
+        try:
+            listed = self._client.get_paginated(endpoint)
+        except Exception as exc:
+            # Kaiten without this endpoint answers 405 and holds the checklists in the card;
+            # a card without checklists comes without the field, so its absence is not checked
+            if _status_code(exc) == 405:
+                logger.debug(f"{endpoint} is not available, the checklists embedded in the card are kept")
+            else:
+                self._request_failed(card_id, endpoint, exc)
+            return embedded
+        embedded_items = {checklist.get("id"): checklist.get("items") or [] for checklist in embedded}
+        checklists = []
+        for checklist in listed:
+            # the list of checklists holds no items
+            answer = self._safe_get(card_id, f"/checklists/{checklist['id']}")
+            items = embedded_items.get(checklist["id"], []) if answer is None else answer.get("items") or []
+            checklists.append({**checklist, "items": items})
+        return checklists
 
     def _enrich_comments(self, comments: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         for comment in comments:
@@ -291,12 +321,28 @@ class KaitenDataFetcher:
                     item["responsible"] = self.resolve_user(item["responsible_id"])
         return checklists
 
-    def _safe_get(self, endpoint: str, params: Optional[Dict[str, Any]] = None) -> Any:
+    def _safe_get(self, card_id: Any, path: str = "", params: Optional[Dict[str, Any]] = None) -> Any:
+        """`/cards/<card_id><path>`; None if the request failed."""
+        endpoint = f"/cards/{card_id}{path}"
         try:
             return self._client.get(endpoint, params=params)
-        except Exception:
-            logger.exception(f"Failed to fetch {endpoint}")
+        except Exception as exc:
+            self._request_failed(card_id, endpoint, exc)
             return None
+
+    def _safe_get_paginated(self, card_id: Any, path: str) -> Optional[List[Any]]:
+        """All pages of `/cards/<card_id><path>`; None if a request failed."""
+        endpoint = f"/cards/{card_id}{path}"
+        try:
+            return self._client.get_paginated(endpoint)
+        except Exception as exc:
+            self._request_failed(card_id, endpoint, exc)
+            return None
+
+    def _request_failed(self, card_id: Any, endpoint: str, exc: Exception) -> None:
+        """Logs and records a request of card data that failed."""
+        logger.error(f"Failed to fetch {endpoint}", exc_info=exc)
+        self.failed_requests.append((card_id, endpoint, str(exc)))
 
 
 def _status_code(exc: BaseException) -> Optional[int]:
